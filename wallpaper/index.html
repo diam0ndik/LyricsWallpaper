@@ -148,6 +148,7 @@ html.idle #bg.drift,html.idle #anim canvas{animation-play-state:paused}
 #lyricCredit{position:absolute;z-index:15;bottom:2vh;left:50%;transform:translateX(-50%);max-width:90vw;
   padding:.25em .6em;border-radius:4px;background:rgba(0,0,0,.68);color:#fff;font:12px "Segoe UI",sans-serif;text-align:center;pointer-events:auto}
 #lyricCredit a{color:inherit;text-decoration:underline}
+.u .lyric-syllable:not(.sung),#ribbon .rl.cur .lyric-syllable:not(.sung){opacity:0}
 </style>
 </head>
 <body>
@@ -773,6 +774,10 @@ function tokenize(text){
   const m=[];for(const t of out){if(m.length&&m[m.length-1].length<2&&CJK.test(t)&&t.length<2)m[m.length-1]+=t;else m.push(t)}
   return m;
 }
+function wordTimes(words,t0,t1){
+  const span=Math.min((t1-t0)*.72,words.length*.42),wt=words.map(w=>w.length+2),tot=wt.reduce((a,b)=>a+b,0);
+  let acc=0;return wt.map(x=>{const t=t0+span*acc/tot;acc+=x;return t});
+}
 function fallOut(e,stagger=55){
   let k=0,end=0;const vh=innerHeight;
   for(const el of e.querySelectorAll('.u')){if(el.style.visibility==='hidden')continue;
@@ -854,7 +859,7 @@ function pickTheme(){
   const o=set.filter(t=>t!==S.lastTheme);
   return S.lastTheme=pick(o.length?o:set);
 }
-function build(words,times,lineT,lineDur,custom){
+function build(words,times,lineT,lineDur,custom,syllables){
   const g=document.createElement('div');g.className='grp';
   const parts=custom?[{scr:S.scene,units:custom}]:compose(words),U=[],spans=[],P=[];let th=pickTheme();if(THEMES[th]&&THEMES[th].letters&&RTL.test(words.join(' ')))th='fade';const TH=THEMES[th];
   // fast lines (rap verses): squeeze every animation so it finishes well inside the line
@@ -869,7 +874,7 @@ function build(words,times,lineT,lineDur,custom){
     for(const u of part.units){
       const el=document.createElement('div');el.className='u '+u.font+' '+(u.mods||'');el.style.fontSize=u.fs+'px';
       if(u.deco){if((u.mods||'').includes('mirror')){const sp=document.createElement('span');sp.style.cssText='display:inline-block;transform:scaleY(-1);-webkit-mask-image:linear-gradient(to top,#000,transparent 85%)';sp.textContent=u.text;el.appendChild(sp)}else el.textContent=u.text}
-      else{if(RTL.test(words.join(' ')))el.dir='rtl';u.ids.forEach((id,j)=>{const sp=document.createElement('span');sp.className='ws';sp.textContent=words[id];el.appendChild(sp);if(j<u.ids.length-1)el.appendChild(document.createTextNode(CJK.test(words[id])?'':' '));spans.push({el:sp,t:times[id],w:words[id],i:id,next:times[id+1]??null})})}
+      else{if(RTL.test(words.join(' ')))el.dir='rtl';u.ids.forEach((id,j)=>{const sp=document.createElement('span');sp.className='ws';const parts=fillTimedWord(sp,words[id],syllables?.[id]);el.appendChild(sp);if(j<u.ids.length-1)el.appendChild(document.createTextNode(CJK.test(words[id])?'':' '));spans.push({el:sp,t:times[id],w:words[id],i:id,next:times[id+1]??null,syllables:parts})})}
       const fr=inScreen(sc,()=>TH.in(u,U.length));el.classList.add('t-'+th);
       if(fast<1){el.style.transitionDuration=(.7*fast).toFixed(2)+'s';el.style.transitionDelay='0s';el.style.animationDuration=(.45*fast).toFixed(2)+'s'}
       else if(fast>1.02)el.style.transitionDuration=(.9*fast).toFixed(2)+'s';
@@ -877,9 +882,20 @@ function build(words,times,lineT,lineDur,custom){
       el.style.transform=pre+T(fr.x,fr.y,fr.r,fr.s)+post;el.style.opacity=0;
       // reveal masks (wipe/rise/split/iris) would clip the glow into a hard box once finished -> drop the mask after the reveal
       if(th==='wipe'||th==='rise'||th==='split'||th==='iris')el.addEventListener('transitionend',ev=>{if(ev.propertyName==='clip-path'&&el.classList.contains('on'))el.style.clipPath='none'});
-      if(TH.letters&&!u.deco){let li=0;for(const sp of el.querySelectorAll('.ws')){const txt=sp.textContent,trail=/\s$/.test(txt);sp.textContent='';
-        for(const ch of txt.trimEnd()){const l=document.createElement('span');l.className='l';l.textContent=ch;l.style.setProperty('--i',li++%14);sp.appendChild(l)}
-        if(trail)sp.appendChild(document.createTextNode(' '))}}
+      if(TH.letters&&!u.deco){
+        let li=0;
+        for(const word of el.querySelectorAll('.ws')){
+          const parts=word.querySelectorAll('.lyric-syllable');
+          for(const part of parts.length?parts:[word]){
+            const text=part.textContent;
+            part.textContent='';
+            for(const ch of text){
+              const letter=document.createElement('span');letter.className='l';letter.textContent=ch;
+              letter.style.setProperty('--i',li++%14);part.appendChild(letter);
+            }
+          }
+        }
+      }
       cam.appendChild(el);
       const key=u.deco?null:u.ids.map(i=>words[i]).join(' ').toLowerCase().replace(/[^\p{L}\p{N}' ]/gu,'');
       const rec={el,t:u.deco?lineT:Math.min(...u.ids.map(i=>times[i])),final:pre+T(u.x,u.y,u.r||0,1)+postF,from:el.style.transform,op:u.op??1,on:false,key,deco:!!u.deco,theta:u.theta,geo:{x:u.x,y:u.y,r:u.r||0,fs:u.fs}};
@@ -950,7 +966,7 @@ function retire(c){
 function showLine(i){
   crumb('L');
   S.carryFrom=S.cur&&!journey()&&!streamOn()?S.cur.U:null;retire(S.cur);S.cur=null;S.idx=i;
-  let words,times,t0;
+  let words,times,t0,syllables;
   if(i<0){ if(!S.title)return; words=S.title.split(/\s+/).filter(Boolean); times=words.map(()=>-1e9); t0=-1e9; }
   else{
     const L=S.lines[i],next=S.lines[i+1];t0=L.t;
@@ -963,15 +979,14 @@ function showLine(i){
     if(S.choreo&&L.sec){const k0=S.sec&&(S.sec.type+S.sec.num),k1=L.sec.type+L.sec.num;if(k0!==k1)sectionChange(L.sec);else S.sec=L.sec;S.region=regionRect()}
     else{S.sec=null;S.region=null}
     words=tokenize(L.text);
-    times=words.map(()=>t0);
+    ({times,syllables}=timingForLine(L,words,next));
   }
   if(i<0){S.lineCtx={first:true,k:0};S.region=null;S.sec=null}
   S.carryFrom=S.carryFrom||null;
   // a line repeated straight after itself (or mostly the same words) gets a fresh look instead of words sliding in place
   if(S.carryFrom&&i>0&&S.lines[i-1]&&S.lines[i-1].text){const k=t=>t.toLowerCase().replace(/[^\p{L}\p{N} ]/gu,'').split(/\s+/).filter(Boolean),
     a=k(S.lines[i-1].text),b=k(S.lines[i].text||'');const sh=b.filter(w=>a.includes(w)).length;if(b.length&&sh/b.length>.6)S.carryFrom=null}
-  S.cur=build(words,times,t0,i>=0&&S.lines[i+1]?S.lines[i+1].t-t0:0);S.carryFrom=null;
-  if(i>=0)S.cur.lineSync=true;
+  S.cur=build(words,times,t0,i>=0&&S.lines[i+1]?S.lines[i+1].t-t0:0,null,syllables);S.carryFrom=null;
 }
 // instrumental break: song title + artist, calm and centred, breathing with the light
 function showBreak(t0){
@@ -1164,6 +1179,52 @@ const BRIDGE_URL='http://127.0.0.1:38473';
 const BRIDGE_TOKEN='49d8142e4021fa1d62fcb011bb1637fe913d04ea10e4dfa8';
 const CREDIT_LABELS={spicy_lyrics:'Spicy Lyrics',apple_music:'Apple Music',spotify:'Spotify'};
 
+function timingForLine(line,words,next){
+  const end=Math.min(line.end??Infinity,next?.t??line.t+5);
+  const estimated=wordTimes(words,line.t,end);
+  const syllables=[];
+  if(!line.cues?.length)return {times:estimated,syllables};
+  // The helper measures offsets without whitespace, just like the layouts.
+  let offset=0,cue=0;
+  const times=words.map((word,i)=>{
+    while(cue+1<line.cues.length&&line.cues[cue+1][0]<=offset)cue++;
+    const [start,firstTime]=line.cues[cue];
+    const hasStart=start<=offset&&Number.isFinite(firstTime);
+    const cuts=[];
+    let time=hasStart?firstTime:estimated[i];
+    for(let j=cue;j<line.cues.length&&line.cues[j][0]<offset+word.length;j++){
+      const [position,t]=line.cues[j];
+      if(position<=offset||!Number.isFinite(t))continue;
+      if(!hasStart&&!cuts.length)time=Math.min(time,t);
+      if(t>(cuts.at(-1)?.t??time))cuts.push({at:position-offset,t});
+    }
+    if(cuts.length){
+      const starts=[{at:0,t:time},...cuts];
+      syllables[i]=starts.map(({at,t},j)=>({text:word.slice(at,starts[j+1]?.at),t}));
+    }
+    offset+=word.length;
+    return time;
+  });
+  return {times,syllables};
+}
+
+function fillTimedWord(el,word,parts){
+  if(!parts){el.textContent=word;return}
+  return parts.map(({text,t})=>{
+    const part=document.createElement('span');
+    part.className='lyric-syllable';
+    part.textContent=text;
+    el.appendChild(part);
+    return {el:part,t};
+  });
+}
+
+function revealSyllables(word,p){
+  if(word.syllables)for(const part of word.syllables){
+    part.el.classList.toggle('sung',p>=part.t);
+  }
+}
+
 function renderLyricsCredit(credit){
   S.lyricCredit=credit;
   const box=$('lyricCredit');
@@ -1264,7 +1325,8 @@ async function fetchLyrics(){
       if(S.cache.size>=40)S.cache.delete(S.cache.keys().next().value);
       S.cache.set(cacheKey,{at:Date.now(),data});
     }
-    S.src=(CREDIT_LABELS[data.credit.source]||'unknown source')+' · line sync';
+    const precision=data.lines.some(line=>line.cues?.length)?'syllable sync':'line sync';
+    S.src=(CREDIT_LABELS[data.credit.source]||'unknown source')+' · '+precision;
     S.lines=prepLines(data.lines);
     S.lyDur=data.duration||0;
     S.idx=-99;
@@ -1462,12 +1524,12 @@ function buildRibbon(){
   const rib=$('rib');rib.innerHTML='';S.ribFor=S.lines;S.ribW=RW;S.ribH=RH;
   const src=S.lines.length?S.lines:[{t:-1e9,text:S.title||''}],gap=RH*.022,els=[];let y=0;
   src.forEach((L,k)=>{
-    const words=(L.text||'♪').split(/\s+/).filter(Boolean);
+    const words=tokenize(L.text||'♪');
     const font=L.text?pick(['f-cond','f-cond','f-black','f-impact','f-serif']):'f-mono';
     const m=measure(words.join(' '),font),fs=Math.min(100*RW*.86/m.w,RH*.075),h=m.h*fs/100;
     const el=document.createElement('div');el.className='rl fut '+font;el.style.fontSize=fs+'px';el.style.top=y+'px';
-    const times=words.map(()=>L.t);
-    const spans=words.map((w,j)=>{if(j)el.appendChild(document.createTextNode(' '));const sp=document.createElement('span');sp.className='ws';sp.textContent=w;el.appendChild(sp);return{el:sp,t:times[j]}});   // the space sits between the words (a trailing space inside an inline-block word is dropped)
+    const {times,syllables}=timingForLine(L,words,src[k+1]);
+    const spans=words.map((w,j)=>{if(j)el.appendChild(document.createTextNode(' '));const sp=document.createElement('span');sp.className='ws';const parts=fillTimedWord(sp,w,syllables[j]);el.appendChild(sp);return{el:sp,t:times[j],syllables:parts}});   // the space sits between the words (a trailing space inside an inline-block word is dropped)
     rib.appendChild(el);els.push({el,font,y:y+h/2,spans});y+=h+gap;
   });
   S.rib={els,hot:null};
@@ -1480,8 +1542,9 @@ function ribSet(i){
   $('rib').style.transform=`translateY(${(RH*.45-c).toFixed(1)}px)`;
 }
 function ribTick(p){
-  const line=S.rib?.els[S.idx];
-  if(line)for(const word of line.spans)word.el.classList.toggle('on',p>=word.t);
+  const Rb=S.rib;if(!Rb||S.idx<0)return;const L=Rb.els[S.idx];if(!L)return;let hot=null;
+  for(const sp of L.spans){const on=p>=sp.t;sp.el.classList.toggle('on',on);revealSyllables(sp,p);if(on)hot=sp}
+  if(hot!==Rb.hot){Rb.hot&&Rb.hot.el.classList.remove('hot');hot&&hot.el.classList.add('hot');Rb.hot=hot}
 }
 // top screen: big now-playing card + next-line preview
 function setEcho(){
@@ -2008,16 +2071,16 @@ function frame(now){
   const kickNow=S.moodOn&&now-AU.lastKick<40;
   if(camOn()&&(S.camMode==='tiktok'||S.camMode==='subtle')){if(CAM.dropPending){CAM.dropPending=false;camShake()}else if(now-AU.lastKick<34)camPunch(now)}
   CAM.dropPending=false;
-  for(const u of c.U){if(u.lead==null)u.lead=entryLead(u);const on=c.lineSync?p>=u.t:p+u.lead>=u.t||(kickNow&&!u.on&&u.t-p<.12+u.lead&&u.t-p>0);if(on!==u.on){u.on=on;
+  for(const u of c.U){if(u.lead==null)u.lead=entryLead(u);const on=p+u.lead>=u.t||(kickNow&&!u.on&&u.t-p<.12+u.lead&&u.t-p>0);if(on!==u.on){u.on=on;
     if(on&&u.kf){u.el.style.opacity=u.op;u.el.classList.add('on');const a=u.el.animate(u.kf,{duration:u.kfDur,fill:'forwards'});
       a.onfinish=()=>{u.el.style.transform=u.final;a.cancel()};
       if(u.impact&&!c.flashed){c.flashed=true;setTimeout(()=>impactFlash(u.impact.x,u.impact.y),u.impact.at)}
       continue}
     u.el.style.transform=on?u.final:u.from;u.el.style.opacity=on?u.op:0;u.el.classList.toggle('on',on)}}
   if(c.follow&&c.revealAt&&p>=c.revealAt)camReveal(c);
-  let hot=null;for(const s of c.spans){const on=p>=s.t,vis=c.lineSync?on:p+.12>=s.t;
-    if(on&&!s.fired&&!c.noHot&&!c.lineSync){s.fired=true;wordFx(s,p);if(c.follow)camFollowWord(c,s);else if(c.path)pathWord(c,s);else if(S.camMode==='tiktok'||S.camMode==='subtle')camWord(s)}
-    s.el.classList.toggle('on',vis);if(on&&!c.lineSync&&(!hot||s.t>=hot.t))hot=s}
+  let hot=null;for(const s of c.spans){const on=p>=s.t,vis=on;
+    if(on&&!s.fired&&!c.noHot){s.fired=true;wordFx(s,p);if(c.follow)camFollowWord(c,s);else if(c.path)pathWord(c,s);else if(S.camMode==='tiktok'||S.camMode==='subtle')camWord(s)}
+    s.el.classList.toggle('on',vis);revealSyllables(s,p);if(on&&(!hot||s.t>=hot.t))hot=s}
   if(hot!==c.hot){c.hot&&c.hot.el.classList.remove('hot');hot&&hot.el.classList.add('hot');c.hot=hot}
 }
 requestAnimationFrame(frame);

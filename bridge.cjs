@@ -50,8 +50,23 @@ async function apiRequest(path) {
   return (await response.json()).Body;
 }
 
+const compactLength = text => text.replace(/\s+/g, '').length;
+
 function vocalText(group) {
-  return (group?.Syllables || []).map(s => s.Text + (s.IsPartOfWord ? '' : ' ')).join('').trim();
+  let text = '';
+  let offset = 0;
+  const cues = [];
+  for (const syllable of group.Syllables || []) {
+    const part = syllable.Text || '';
+    const length = compactLength(part);
+    if (length) {
+      const start = syllable.StartTime ?? (!cues.length ? group.StartTime : null);
+      cues.push([offset, Number.isFinite(start) && start >= 0 ? start : null]);
+    }
+    offset += length;
+    text += part + (syllable.IsPartOfWord ? '' : ' ');
+  }
+  return { text: text.trim(), cues };
 }
 
 function toLines(body) {
@@ -64,15 +79,19 @@ function toLines(body) {
     const syllables = group.Syllables || [];
     const t = group.StartTime ?? syllables[0]?.StartTime;
     const end = group.EndTime ?? syllables.at(-1)?.EndTime;
-    let text = (body.Type === 'Syllable' ? vocalText(group) : row.Text || '').trim();
+    const lead = body.Type === 'Syllable' ? vocalText(group) : {text:(row.Text || '').trim(),cues:[]};
+    let {text,cues} = lead;
     if (!Number.isFinite(t) || t < 0 || !text) continue;
     if (body.Type === 'Syllable') {
       for (const part of row.Background || []) {
         const background = vocalText(part);
-        if (background && background !== text) text += ' (' + background + ')';
+        if (!background.text || background.text === lead.text) continue;
+        const offset = compactLength(text);
+        cues.push(...background.cues.map(([i, time]) => [offset + (i ? i + 1 : 0), time]));
+        text += ' (' + background.text + ')';
       }
     }
-    vocals.push({ t, end, text: text.replace(/\s+/g, ' ') });
+    vocals.push({ t, end, text: text.replace(/\s+/g, ' '), cues });
   }
   const merged = [];
   for (const line of vocals.sort((a, b) => a.t - b.t)) {
@@ -81,12 +100,21 @@ function toLines(body) {
       merged.push(line);
       continue;
     }
-    if (line.text !== previous.text) previous.text += ' / ' + line.text;
+    if (line.text !== previous.text) {
+      const offset = compactLength(previous.text);
+      if (previous.cues.length && line.cues.length) {
+        previous.cues.push([offset, line.t], ...line.cues.map(([i,time]) => [offset+i+1,time]));
+      }
+      previous.text += ' / ' + line.text;
+    }
     previous.end = Math.max(previous.end || 0, line.end || 0);
   }
   const lines = [];
   for (const [i, line] of merged.entries()) {
-    lines.push({ t: line.t, text: line.text });
+    const result = { t: line.t, text: line.text };
+    if (Number.isFinite(line.end) && line.end > line.t) result.end = line.end;
+    if (line.cues.some(([,time])=>Number.isFinite(time))) result.cues = line.cues;
+    lines.push(result);
     const next = merged[i + 1];
     if (Number.isFinite(line.end) && line.end > line.t && (!next || next.t - line.end >= 1)) {
       lines.push({ t: line.end, text: '', inst: true });
