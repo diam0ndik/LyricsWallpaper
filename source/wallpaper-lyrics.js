@@ -21,22 +21,60 @@ function prepareSpicyLines(input){
   // Use the original wallpaper's break, chorus and line-splitting rules.
   const lines=input.filter(line=>line.text&&!CREDIT.test(line.text));
   return prepLines(lines.map((line,i)=>({
-    t:line.t,text:line.text,wt:spicyWordTimes(line,lines[i+1]),
+    t:line.t,end:line.end,text:line.text,wt:spicyWordTimes(line,lines[i+1]),
   }))).sort((a,b)=>a.t-b.t);
 }
 
 function updateSpicyAdlibs(p,line){
-  const active=line&&!S.hidden?(S.spicyAdlibs||[]).filter(note=>note.t<=p&&p<note.end):[];
-  const text=[...new Set(active.map(note=>note.text))].join(' · ');
-  const current=S.spicyAdlib;
-  if(current?.text===text&&current.line===line)return;
-  current?.el.remove();
-  S.spicyAdlib=null;
-  if(!text)return;
-  const el=addAdlib(line,text,p);
-  if(el){
+  const active=VIS.main&&!S.hidden?(S.spicyAdlibs||[]).filter(note=>note.t<=p&&p<note.end):[];
+  let layer=S.spicyAdlib;
+  if(layer&&(!active.length||layer.layout!==S.layoutSig||!layer.el.isConnected)){
+    layer.el.remove();
+    layer=S.spicyAdlib=null;
+  }
+  if(!active.length)return;
+  if(!layer){
+    if(!line)return;
+    const el=addAdlib(line,active.map(note=>note.text).join(' · '),p,stage);
+    if(!el)return;
+    el.classList.add('spicy-adlib');
+    el.replaceChildren();
     el.style.transition='opacity .18s ease-out';
-    S.spicyAdlib={line,text,el};
+    layer=S.spicyAdlib={el,layout:S.layoutSig,notes:new Map()};
+  }
+  for(const [note,row] of layer.notes){
+    if(active.includes(note))continue;
+    row.el.remove();
+    layer.notes.delete(note);
+  }
+  for(const note of active){
+    let row=layer.notes.get(note);
+    if(!row){
+      const el=document.createElement('div'),words=tokenize(note.text);
+      const times=spicyWordTimes(note)??wordTimes(words,note.t,note.end);
+      const spans=words.map((word,i)=>{
+        const span=document.createElement('span');
+        span.className='spicy-adlib-word';
+        span.textContent=word;
+        if(i&&!CJK.test(words[i-1]))el.append(' ');
+        el.append(span);
+        return {el:span,t:times[i]};
+      });
+      layer.el.append(el);
+      row={el,spans,hot:null};
+      layer.notes.set(note,row);
+    }
+    let hot=null;
+    for(const word of row.spans){
+      const on=p>=word.t;
+      word.el.classList.toggle('on',on);
+      if(on&&(!hot||word.t>=hot.t))hot=word;
+    }
+    if(row.hot!==hot){
+      row.hot?.el.classList.remove('hot');
+      hot?.el.classList.add('hot');
+      row.hot=hot;
+    }
   }
 }
 

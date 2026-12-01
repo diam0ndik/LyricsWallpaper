@@ -28,6 +28,7 @@ async function fetchLyrics(){
       S.cache.set(cacheKey,{at:Date.now(),data});
     }
     S.lines=prepareSpicyLines(data.lines);
+    prepareSpicyOverlaps(S.lines);
     S.spicyAdlibs=data.background||[];
     const precision=S.lines.some(line=>line.wt?.length)?'word sync':'line sync';
     S.src=(CREDIT_LABELS[data.credit.source]||'unknown source')+' · '+precision;

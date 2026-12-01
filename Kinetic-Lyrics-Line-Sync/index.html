@@ -148,6 +148,17 @@ html.idle #bg.drift,html.idle #anim canvas{animation-play-state:paused}
 #lyricCredit{position:absolute;z-index:15;bottom:2vh;left:50%;transform:translateX(-50%);max-width:90vw;
   padding:.25em .6em;border-radius:4px;background:rgba(0,0,0,.68);color:#fff;font:12px "Segoe UI",sans-serif;text-align:center;pointer-events:auto}
 #lyricCredit a{color:inherit;text-decoration:underline}
+.spicy-overlap .box{overflow:hidden}
+.spicy-adlib{pointer-events:none}
+.spicy-adlib-word{display:inline-block;opacity:0}
+.spicy-adlib-word.on{opacity:1;animation:adlib-word-in .24s cubic-bezier(.15,.82,.22,1) both}
+.spicy-adlib-word.hot{color:var(--accent);text-shadow:0 0 .24em currentColor}
+@keyframes adlib-word-in{
+  0%{opacity:.15;transform:translateY(.32em) rotate(-5deg) scale(.8)}
+  70%{opacity:1;transform:translateY(-.04em) scale(1.05)}
+  100%{opacity:1;transform:none}
+}
+@media(prefers-reduced-motion:reduce){.spicy-adlib-word.on{animation:none}}
 </style>
 </head>
 <body>
@@ -695,16 +706,16 @@ function composeOne(words){
 
 // run a composition inside one screen's box (compositions use W,H as their canvas)
 function inScreen(scr,fn){const w=W,h=H;W=scr.w;H=scr.h;try{return fn()}finally{W=w;H=h}}
-function compose(words){const R0=streamOn()&&S.idx>=0?S.scene:(S.region||S.scene);return[{scr:R0,units:inScreen(R0,()=>{const us=(streamOn()&&S.idx>=0?compStream(words):declutter(composeOne(words),words));
+function compose(words,localRect){const scrolling=!localRect&&streamOn()&&S.idx>=0;const R0=localRect||(scrolling?S.scene:S.region||S.scene);return[{scr:R0,units:inScreen(R0,()=>{const us=(scrolling?compStream(words):declutter(composeOne(words),words));
   if(RTL.test(words.join(' ')))for(const u of us){u.x=W-u.x;if(u.from)u.from.x=W-u.from.x;if(u.r)u.r=-u.r}
   S.followZ=0;
-  if(camEff()==='follow'&&camOn()&&words.length>=4&&!(S.lineCtx&&S.lineCtx.dur&&S.lineCtx.dur<2)&&camPick(words)){
+  if(!localRect&&camEff()==='follow'&&camOn()&&words.length>=4&&!(S.lineCtx&&S.lineCtx.dur&&S.lineCtx.dur<2)&&camPick(words)){
     let Z=1.6;for(const u of us){if(u.deco)continue;const b=boxOf(u,words);Z=Math.min(Z,.8*W/Math.max(1,b.x1-b.x0),.62*H/Math.max(1,b.y1-b.y0))}
     if(Z>=1.3){const cx=W/2,cy=H/2;for(const u of us){u.x=cx+(u.x-cx)*Z;u.y=cy+(u.y-cy)*Z;u.fs*=Z;if(u.from){u.from.x=cx+(u.from.x-cx)*Z;u.from.y=cy+(u.from.y-cy)*Z}}S.followZ=Z;
       const L=S.lastComp||'',path=['arc','spiral','wave','climb','banners','fan','zigzag','chaos','diag'],stacked=['stack','caps','pyramid','diamond','typewriter','quote','sandwich','stair','column','tilt','tower','headline','split','grid'],
         rows=new Set(us.filter(u=>!u.deco).map(u=>Math.round(u.y/(H*.08)))).size,h=hashStr(words.join(' ')+'|shot');
       S.camShot=path.includes(L)?(h%4===0?'open':'follow'):stacked.includes(L)&&rows>=2?(h%3===0?'open':'crane'):rows<=1?(h%2?'dolly':'open'):['follow','open','dolly'][h%3]}}
-  if(camEff()==='stream'&&camOn()&&S.lastComp!=='stream'){let y0=1e9,y1=-1e9;for(const u of us){if(u.deco)continue;const b=boxOf(u,words);y0=Math.min(y0,b.y0);y1=Math.max(y1,b.y1)}
+  if(!localRect&&camEff()==='stream'&&camOn()&&S.lastComp!=='stream'){let y0=1e9,y1=-1e9;for(const u of us){if(u.deco)continue;const b=boxOf(u,words);y0=Math.min(y0,b.y0);y1=Math.max(y1,b.y1)}
     const f=y1>y0?Math.max(.55,Math.min(1,.4*H/(y1-y0))):1;
     if(f<1){const cx=W/2,cy=(y0+y1)/2;for(const u of us){u.x=cx+(u.x-cx)*f;u.y=cy+(u.y-cy)*f;u.fs*=f;if(u.from){u.from.x=cx+(u.from.x-cx)*f;u.from.y=cy+(u.from.y-cy)*f}}}}
   return us})}]}
@@ -858,9 +869,9 @@ function pickTheme(){
   const o=set.filter(t=>t!==S.lastTheme);
   return S.lastTheme=pick(o.length?o:set);
 }
-function build(words,times,lineT,lineDur,custom){
-  const g=document.createElement('div');g.className='grp';
-  const parts=custom?[{scr:S.scene,units:custom}]:compose(words),U=[],spans=[],P=[];let th=pickTheme();if(THEMES[th]&&THEMES[th].letters&&RTL.test(words.join(' ')))th='fade';const TH=THEMES[th];
+function build(words,times,lineT,lineDur,custom,localRect){
+  const g=document.createElement('div');g.className=localRect?'grp spicy-overlap':'grp';
+  const parts=custom?[{scr:S.scene,units:custom}]:compose(words,localRect),U=[],spans=[],P=[];let th=pickTheme();if(THEMES[th]&&THEMES[th].letters&&RTL.test(words.join(' ')))th='fade';const TH=THEMES[th];
   // fast lines (rap verses): squeeze every animation so it finishes well inside the line
   let fast=lineDur&&lineDur<2.4?Math.max(.28,lineDur/2.4):1;
   if(S.moodOn){const b=S.mood.bpm,sp=b?(b>140?.82:b<85?1.25:1):1,e=S.moodNow<.3?1.15:S.moodNow>.7?.88:1;fast=Math.min(1.35,fast*sp*e)}
@@ -911,23 +922,23 @@ function build(words,times,lineT,lineDur,custom){
   }
   stage.appendChild(g);g.offsetWidth;
   if(S.dive&&(S.dive.idx!==S.idx||performance.now()-S.dive.at>1500))S.dive=null;
-  if(S.dive){const d=S.dive;S.dive=null;const K=d.sc.length-1,at=`at ${d.cx.toFixed(1)}px ${d.cy.toFixed(1)}px`;
+  if(!localRect&&S.dive){const d=S.dive;S.dive=null;const K=d.sc.length-1,at=`at ${d.cx.toFixed(1)}px ${d.cy.toFixed(1)}px`;
     g.style.clipPath=`circle(${d.r0.toFixed(1)}px ${at})`;
     const a=g.animate(d.sc.map((s,k)=>({clipPath:`circle(${(d.r0*s).toFixed(1)}px ${at})`,offset:k/K})),{duration:d.dur,easing:d.ease});
     a.onfinish=()=>{g.style.clipPath=''}}
   // choreography camera: only inside detected sections (no push-in on ordinary lines)
   const scn=sceneOf(),R6=S.react||.6;
-  if(!S.low&&lineDur>1.2&&scn&&S.sec&&!camOn()){
+  if(!localRect&&!S.low&&lineDur>1.2&&scn&&S.sec&&!camOn()){
     const f0=S.sec.n>1?S.sec.i/(S.sec.n-1):0,f1=S.sec.n>1?Math.min(1,(S.sec.i+1)/(S.sec.n-1)):1;
     const push=scn.push,s0=scn.ramp?1+push*f0*1.6:1,dir=(S.sec.num%2?1:-1),pan0=(f0-.5)*2*scn.pan*dir,pan1=(f1-.5)*2*scn.pan*dir;
     const W0=(S.region||S.scene||{w:1000}).w;
     for(const q of P){q.cam.animate([{scale:s0},{scale:s0+push*R6}],{duration:lineDur*1000,easing:'linear',fill:'forwards',composite:'add'});
       if(pan0||pan1)q.cam.animate([{translate:`${(pan0*W0).toFixed(1)}px`},{translate:`${(pan1*W0).toFixed(1)}px`}],{duration:lineDur*1000,easing:'linear',fill:'forwards'})}}
-  const follow=camEff()==='follow'&&S.followZ>0;
-  if(camOn()&&!follow&&(S.camMode==='tiktok'||S.camMode==='subtle'))camEnter(P,U,lineDur);
+  const follow=!localRect&&camEff()==='follow'&&S.followZ>0;
+  if(!localRect&&camOn()&&!follow&&(S.camMode==='tiktok'||S.camMode==='subtle'))camEnter(P,U,lineDur);
   const C={g,P,U,spans,hot:null,th,fast,follow,z:S.followZ,shot:S.camShot||'follow',end:lineDur?lineT+lineDur:0,start:lineT,isTitle:lineT<-1e8};if(follow)camFollowStart(C);
-  if(journey()&&S.canvasMove)canvasArrange(C);
-  if(streamOn()&&S.pathLine)pathArrange(C);
+  if(!localRect&&journey()&&S.canvasMove)canvasArrange(C);
+  if(!localRect&&streamOn()&&S.pathLine)pathArrange(C);
   return C;
 }
 function entryLead(u){
@@ -953,6 +964,14 @@ function retire(c){
 }
 function showLine(i){
   crumb('L');
+  if(spicyOverlapSlots()?.has(S.lines[i])){
+    if(S.cur){
+      S.cur.noCanvas=true;retire(S.cur);
+      streamClear();canvasClear();
+    }
+    S.cur=null;S.carryFrom=null;S.idx=i;
+    return;
+  }
   S.carryFrom=S.cur&&!journey()&&!streamOn()?S.cur.U:null;retire(S.cur);S.cur=null;S.idx=i;
   let words,times,t0;
   if(i<0){ if(!S.title)return; words=S.title.split(/\s+/).filter(Boolean); times=words.map(()=>-1e9); t0=-1e9; }
@@ -987,8 +1006,8 @@ function showBreak(t0){
   const th0=S.theme;S.theme='fade';S.cur=build(words,words.map(()=>-1e9),t0,0,units);S.theme=th0;S.cur.noHot=true;S.cur.isBreak=true;
 }
 // ad-libs: small lowercase side note in a free corner of the scene
-function addAdlib(c,text,t0){
-  if(!c||!c.P[0])return;const sc=S.scene,cam=c.P[0].cam,el=document.createElement('div');
+function addAdlib(c,text,t0,host){
+  if(!c||!c.P[0])return;const sc=c.noCanvas&&!host?c.P[0].scr:S.scene,cam=c.P[0].cam,el=document.createElement('div');
   const fs=Math.max(14,Math.min(sc.h*.035,sc.w*.5/Math.max(4,text.length)*1.6));
   el.className='u adlib on';el.textContent='('+text+')';el.style.fontSize=fs+'px';
   // pick the corner farthest from the main words
@@ -998,7 +1017,7 @@ function addAdlib(c,text,t0){
   let best=corners[0],bd=-1;for(const [cx,cy] of corners){const d=Math.min(...pts.map(g=>Math.hypot(g.x-cx*sc.w,(g.y-cy*sc.h)*1.6)),1e9);if(d>bd){bd=d;best=[cx,cy]}}
   const x=best[0]*sc.w,y=best[1]*sc.h;
   el.style.transform=T(x,y,0,1);el.style.transformOrigin=x>sc.w/2?'100% 50%':'0 50%';
-  el.style.translate=x>sc.w/2?'-50% 0':'50% 0';el.style.opacity=0;el.style.transition='opacity .6s .3s';cam.appendChild(el);
+  el.style.translate=x>sc.w/2?'-50% 0':'50% 0';el.style.opacity=0;el.style.transition='opacity .6s .3s';if(host){el.style.left=sc.x+'px';el.style.top=sc.y+'px'}(host||cam).appendChild(el);
   requestAnimationFrame(()=>el.style.opacity=.55);
   return el;
 }
@@ -1144,7 +1163,7 @@ const CREDIT=/^(作词|作曲|编曲|制作|监制|混音|母带|和声|吉他|�
 function prepLines(lines){
   const out=[];
   const src=[];for(const L0 of lines){const pv=src[src.length-1];
-    if(pv&&L0.text&&pv.text&&!pv.inst&&L0.t-pv.t<.35){pv.text=pv.text+' '+L0.text;pv.wt=(pv.wt&&L0.wt)?pv.wt.concat(L0.wt):null;continue}
+    if(pv&&L0.text&&pv.text&&!pv.inst&&L0.t-pv.t<.35&&!(pv.end>L0.t)){pv.text=pv.text+' '+L0.text;pv.wt=(pv.wt&&L0.wt)?pv.wt.concat(L0.wt):null;continue}
     src.push({...L0})}
   lines=src;
   for(const L0 of lines){
@@ -1157,7 +1176,7 @@ function prepLines(lines){
     const w=tokenize(L.text||'');
     if(w.length>14){const h=Math.ceil(w.length/2),n=lines[lines.indexOf(L0)+1],end=n?n.t:L.t+6;
       const tMid=L.wt&&L.wt.length===w.length?L.wt[h]:L.t+(end-L.t)*(w.slice(0,h).join(' ').length/Math.max(1,w.join(' ').length));
-      out.push({...L,text:w.slice(0,h).join(CJK.test(L.text)?'':' '),wt:L.wt&&L.wt.length===w.length?L.wt.slice(0,h):null});
+      out.push({...L,end:Math.min(L.end??tMid,tMid),text:w.slice(0,h).join(CJK.test(L.text)?'':' '),wt:L.wt&&L.wt.length===w.length?L.wt.slice(0,h):null});
       out.push({...L,t:tMid,text:w.slice(h).join(CJK.test(L.text)?'':' '),wt:L.wt&&L.wt.length===w.length?L.wt.slice(h):null,adlib:null});continue}
     out.push(L);
   }
@@ -1226,22 +1245,60 @@ function prepareSpicyLines(input){
   // Use the original wallpaper's break, chorus and line-splitting rules.
   const lines=input.filter(line=>line.text&&!CREDIT.test(line.text));
   return prepLines(lines.map((line,i)=>({
-    t:line.t,text:line.text,wt:spicyWordTimes(line,lines[i+1]),
+    t:line.t,end:line.end,text:line.text,wt:spicyWordTimes(line,lines[i+1]),
   }))).sort((a,b)=>a.t-b.t);
 }
 
 function updateSpicyAdlibs(p,line){
-  const active=line&&!S.hidden?(S.spicyAdlibs||[]).filter(note=>note.t<=p&&p<note.end):[];
-  const text=[...new Set(active.map(note=>note.text))].join(' · ');
-  const current=S.spicyAdlib;
-  if(current?.text===text&&current.line===line)return;
-  current?.el.remove();
-  S.spicyAdlib=null;
-  if(!text)return;
-  const el=addAdlib(line,text,p);
-  if(el){
+  const active=VIS.main&&!S.hidden?(S.spicyAdlibs||[]).filter(note=>note.t<=p&&p<note.end):[];
+  let layer=S.spicyAdlib;
+  if(layer&&(!active.length||layer.layout!==S.layoutSig||!layer.el.isConnected)){
+    layer.el.remove();
+    layer=S.spicyAdlib=null;
+  }
+  if(!active.length)return;
+  if(!layer){
+    if(!line)return;
+    const el=addAdlib(line,active.map(note=>note.text).join(' · '),p,stage);
+    if(!el)return;
+    el.classList.add('spicy-adlib');
+    el.replaceChildren();
     el.style.transition='opacity .18s ease-out';
-    S.spicyAdlib={line,text,el};
+    layer=S.spicyAdlib={el,layout:S.layoutSig,notes:new Map()};
+  }
+  for(const [note,row] of layer.notes){
+    if(active.includes(note))continue;
+    row.el.remove();
+    layer.notes.delete(note);
+  }
+  for(const note of active){
+    let row=layer.notes.get(note);
+    if(!row){
+      const el=document.createElement('div'),words=tokenize(note.text);
+      const times=spicyWordTimes(note)??wordTimes(words,note.t,note.end);
+      const spans=words.map((word,i)=>{
+        const span=document.createElement('span');
+        span.className='spicy-adlib-word';
+        span.textContent=word;
+        if(i&&!CJK.test(words[i-1]))el.append(' ');
+        el.append(span);
+        return {el:span,t:times[i]};
+      });
+      layer.el.append(el);
+      row={el,spans,hot:null};
+      layer.notes.set(note,row);
+    }
+    let hot=null;
+    for(const word of row.spans){
+      const on=p>=word.t;
+      word.el.classList.toggle('on',on);
+      if(on&&(!hot||word.t>=hot.t))hot=word;
+    }
+    if(row.hot!==hot){
+      row.hot?.el.classList.remove('hot');
+      hot?.el.classList.add('hot');
+      row.hot=hot;
+    }
   }
 }
 
@@ -1383,6 +1440,87 @@ function startWindowsMediaFallback(applyPlayback,applyTimeline){
 }
 
 const keyHash=key=>hashStr(String(key)).toString(36);
+function prepareSpicyOverlaps(lines){
+  const slots=new Map();
+  let group=[],laneEnds=[],groupEnd=-Infinity;
+  const flush=()=>{
+    if(laneEnds.length>1){
+      for(const slot of group){
+        slot.count=laneEnds.length;
+        slots.set(slot.line,slot);
+      }
+    }
+    group=[];laneEnds=[];groupEnd=-Infinity;
+  };
+  lines.forEach((line,i)=>{
+    if(!line.text)return;
+    const end=line.end??lines[i+1]?.t??line.t+4;
+    if(end<=line.t)return;
+    if(line.t>=groupEnd)flush();
+    const free=laneEnds.findIndex(time=>time<=line.t);
+    const lane=free<0?laneEnds.length:free;
+    laneEnds[lane]=end;
+    group.push({line,i,lane,end});
+    groupEnd=Math.max(groupEnd,end);
+  });
+  flush();
+  S.spicyOverlapPlan={lines,slots};
+}
+
+function spicyOverlapSlots(){
+  const plan=S.spicyOverlapPlan;
+  return plan?.lines===S.lines?plan.slots:null;
+}
+
+function createOverlapVoice(slot){
+  const screen=S.scene,line=slot.line;
+  const laneHeight=screen.h*.76/slot.count;
+  const rect={
+    x:screen.x+screen.w*.04,y:screen.y+screen.h*.09+slot.lane*laneHeight,
+    w:screen.w*.92,h:laneHeight*.94,
+  };
+  const words=tokenize(line.text);
+  const times=line.wt?.length===words.length?line.wt:wordTimes(words,line.t,slot.end);
+  const previous={idx:S.idx,lineCtx:S.lineCtx,carryFrom:S.carryFrom,lastComp:S.lastComp,
+    prevLay:S.prevLay,lastTheme:S.lastTheme,followZ:S.followZ};
+  Object.assign(S,{
+    idx:slot.i,carryFrom:null,
+    lineCtx:{k:slot.i,chorus:!!line.chorus,rep:line.rep||0,text:line.text,adlibOnly:!!line.adlibOnly},
+  });
+  try{
+    const voice=build(words,times,line.t,slot.end-line.t,null,rect);
+    voice.noCanvas=true;
+    voice.layout=S.layoutSig;
+    if(line.adlib)addAdlib(voice,line.adlib,line.t);
+    return voice;
+  }finally{Object.assign(S,previous)}
+}
+
+function updateSpicyOverlaps(p){
+  const slots=VIS.main&&!S.hidden&&Number.isFinite(p)?spicyOverlapSlots():null;
+  const voices=S.spicyOverlapVoices??=new Map();
+  for(const [line,voice] of voices){
+    const slot=slots?.get(line);
+    if(slot&&p>=line.t&&p<slot.end&&voice.layout===S.layoutSig&&voice.g.isConnected)continue;
+    voice.g.remove();
+    voices.delete(line);
+  }
+  if(!slots)return null;
+  let latest=null;
+  for(const [line,slot] of slots){
+    if(p<line.t)break;
+    if(p>=slot.end)continue;
+    let voice=voices.get(line);
+    if(!voice){
+      voice=createOverlapVoice(slot);
+      voices.set(line,voice);
+    }
+    drawSpicyVoice(voice,p,false,false);
+    latest=voice;
+  }
+  return latest;
+}
+
 const HID={set:null,load(){if(this.set)return;try{this.set=new Set(JSON.parse(localStorage.getItem('kl:hide')||'[]'))}catch(e){this.set=new Set()}},
   has(key){this.load();return this.set.has(keyHash(key))},
   toggle(key){this.load();const h=keyHash(key);this.set.has(h)?this.set.delete(h):this.set.add(h);
@@ -1420,6 +1558,7 @@ async function fetchLyrics(){
       S.cache.set(cacheKey,{at:Date.now(),data});
     }
     S.lines=prepareSpicyLines(data.lines);
+    prepareSpicyOverlaps(S.lines);
     S.spicyAdlibs=data.background||[];
     const precision=S.lines.some(line=>line.wt?.length)?'word sync':'line sync';
     S.src=(CREDIT_LABELS[data.credit.source]||'unknown source')+' · '+precision;
@@ -2138,7 +2277,7 @@ function frame(now){
   const credit=$('lyricCredit');
   credit.hidden=idle||!S.lyricCredit;
   if(idle){
-    if(!S.clockMode){updateSpicyAdlibs(NaN,null);S.clockMode=true;$('ticker').style.opacity=0;$('info').style.visibility='hidden'}
+    if(!S.clockMode){updateSpicyOverlaps(NaN);updateSpicyAdlibs(NaN,null);S.clockMode=true;$('ticker').style.opacity=0;$('info').style.visibility='hidden'}
     showClock();
     const c=S.cur;if(c)for(const u of c.U)if(!u.on){u.on=true;u.el.style.transform=u.final;u.el.style.opacity=u.op;u.el.classList.add('on')}
     if(c)for(const sp of c.spans)sp.el.classList.add('on');
@@ -2150,21 +2289,25 @@ function frame(now){
   // ignore tiny backwards wobble near a line boundary (only go back on a real seek)
   if(!S.mediaClock&&i<S.idx&&S.idx>=0&&S.lines[S.idx]&&p>S.lines[S.idx].t-.8)i=S.idx;
   if(i!==S.idx){S.idx=i;if(VIS.main){try{showLine(i)}catch(e){S.lineErr=(S.lineErr||0)+1;softReset('line error')}}if(VIS.ribbon)ribSet(i);if(VIS.echo)echoNext(i)}
-  updateSpicyAdlibs(p,S.cur);
+  const overlap=updateSpicyOverlaps(p);
+  updateSpicyAdlibs(p,overlap||S.cur);
   if(VIS.ribbon)ribTick(p);
   const c=S.cur;if(!c)return;
   const kickNow=S.moodOn&&now-AU.lastKick<40;
   if(camOn()&&(S.camMode==='tiktok'||S.camMode==='subtle')){if(CAM.dropPending){CAM.dropPending=false;camShake()}else if(now-AU.lastKick<34)camPunch(now)}
   CAM.dropPending=false;
+  drawSpicyVoice(c,p,kickNow,true);
+}
+function drawSpicyVoice(c,p,kickNow,cameraFx){
   for(const u of c.U){if(u.lead==null)u.lead=entryLead(u);const on=p+u.lead>=u.t||(kickNow&&!u.on&&u.t-p<.12+u.lead&&u.t-p>0);if(on!==u.on){u.on=on;
     if(on&&u.kf){u.el.style.opacity=u.op;u.el.classList.add('on');const a=u.el.animate(u.kf,{duration:u.kfDur,fill:'forwards'});
       a.onfinish=()=>{u.el.style.transform=u.final;a.cancel()};
-      if(u.impact&&!c.flashed){c.flashed=true;setTimeout(()=>impactFlash(u.impact.x,u.impact.y),u.impact.at)}
+      if(cameraFx&&u.impact&&!c.flashed){c.flashed=true;setTimeout(()=>impactFlash(u.impact.x,u.impact.y),u.impact.at)}
       continue}
     u.el.style.transform=on?u.final:u.from;u.el.style.opacity=on?u.op:0;u.el.classList.toggle('on',on)}}
   if(c.follow&&c.revealAt&&p>=c.revealAt)camReveal(c);
   let hot=null;for(const s of c.spans){const on=p>=s.t,vis=p+.12>=s.t;
-    if(on&&!s.fired&&!c.noHot){s.fired=true;wordFx(s,p);if(c.follow)camFollowWord(c,s);else if(c.path)pathWord(c,s);else if(S.camMode==='tiktok'||S.camMode==='subtle')camWord(s)}
+    if(cameraFx&&on&&!s.fired&&!c.noHot){s.fired=true;wordFx(s,p);if(c.follow)camFollowWord(c,s);else if(c.path)pathWord(c,s);else if(S.camMode==='tiktok'||S.camMode==='subtle')camWord(s)}
     s.el.classList.toggle('on',vis);if(on&&(!hot||s.t>=hot.t))hot=s}
   if(hot!==c.hot){c.hot&&c.hot.el.classList.remove('hot');hot&&hot.el.classList.add('hot');c.hot=hot}
 }
@@ -2198,7 +2341,7 @@ function heal(now){
   if(S.playing&&S.audioT&&now-S.audioT<1500&&now-(AU.soundT2||S.audioT)>20000&&!S.silentHint&&S.title){S.silentHint=true;flash('no sound reaching the wallpaper — check the output device')}
   // lyrics: a line that should be on screen but isn't (lost, removed, or a build error) is rebuilt
   if(VIS.main&&S.playing&&S.lines.length&&S.idx>=0){const L=S.lines[S.idx],ok=S.cur&&S.cur.g&&S.cur.g.isConnected;
-    if(L&&L.text&&!ok){if(!S.missT)S.missT=now;else if(now-S.missT>1500){S.missT=0;softReset('line missing')}}else S.missT=0}else S.missT=0;
+    if(L&&L.text&&!spicyOverlapSlots()?.has(L)&&!ok){if(!S.missT)S.missT=now;else if(now-S.missT>1500){S.missT=0;softReset('line missing')}}else S.missT=0}else S.missT=0;
   // lyrics: none found (or the network failed) -> try again after 20 s and 60 s
   if(S.title&&!S.lines.length&&S.noneAt&&(S.lyrRetry||0)<2&&now-S.noneAt>(S.lyrRetry?60000:20000)){S.lyrRetry=(S.lyrRetry||0)+1;S.noneAt=0;fetchLyrics()}
   // too many errors in a short time: start the stage clean

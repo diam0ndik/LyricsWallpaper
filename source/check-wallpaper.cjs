@@ -31,7 +31,7 @@ new vm.Script(script);
 new vm.Script(read(bridge));
 for(const [start,end] of [
   ['function compStream(','function compHero('],
-  ['function build(words,','// instrumental break:'],
+  ['function retire(c){','function showLine(i){'],
   ['function camEff(','const camK='],
   ['function pathArrange(','function pathWord('],
   ['function canvasKeep(','function camTravelOut('],
@@ -53,8 +53,15 @@ function browserTimings(context={}){
 
 function checkTimingAndClock(){
   const visible=[];
-  const browser=browserTimings({S:{},addAdlib(line,text){
-    const node={style:{},remove(){this.removed=true}};
+  const makeNode=()=>({
+    style:{},isConnected:true,children:[],
+    classList:{add(key){this[key]=true},toggle(key,on){this[key]=on},remove(key){this[key]=false}},
+    append(child){this.children.push(child);if(typeof child==='object')child.parent=this},
+    replaceChildren(){this.children=[]},
+    remove(){this.removed=true;this.isConnected=false;if(this.parent)this.parent.children=this.parent.children.filter(child=>child!==this)},
+  });
+  const browser=browserTimings({S:{},VIS:{main:true},stage:{},document:{createElement:makeNode},addAdlib(line,text){
+    const node=makeNode();
     visible.push({line,text,node});
     return node;
   }});
@@ -79,17 +86,53 @@ function checkTimingAndClock(){
   assert.deepEqual(Array.from(split[0].wt),cues.slice(0,8).map(([,t])=>t));
   assert.deepEqual(Array.from(split[1].wt),cues.slice(8).map(([,t])=>t));
   const first={},second={};
-  browser.S.spicyAdlibs=[{t:2,end:4,text:'echo'}];
+  browser.S.spicyAdlibs=[{t:2,end:4,text:'echo again',cues:[[0,2],[4,3.2]]}];
   browser.updateSpicyAdlibs(1.9,first);
   assert.equal(visible.length,0);
   browser.updateSpicyAdlibs(2,first);
+  const row=visible[0].node.children[0];
+  assert(row.children[0].classList.on&&!row.children[2].classList.on);
   browser.updateSpicyAdlibs(3,first);
   assert.equal(visible.length,1);
-  browser.updateSpicyAdlibs(3,second);
-  assert(visible[0].node.removed);
-  assert.equal(visible[1].text,'echo');
+  browser.updateSpicyAdlibs(3.2,second);
+  assert.equal(visible.length,1);
+  assert(row.children[2].classList.hot);
   browser.updateSpicyAdlibs(4,second);
-  assert(visible[1].node.removed);
+  assert(visible[0].node.removed);
+
+  vm.runInContext(slice(script,'function prepareSpicyOverlaps','const HID='),browser);
+  Object.assign(browser.S,{scene:{x:0,y:0,w:1600,h:900},layoutSig:'test'});
+  const collisions=browser.prepareSpicyLines([
+    {t:158.091,end:160.915,text:'One',cues:[[0,158.091]]},
+    {t:160.624,end:165.744,text:'Two',cues:[[0,160.624]]},
+    {t:160.968,end:163.721,text:'Three',cues:[[0,160.968]]},
+    {t:163.739,end:166.604,text:'Four',cues:[[0,163.739]]},
+  ]);
+  assert.equal(collisions.length,4);
+  browser.S.lines=collisions;
+  browser.prepareSpicyOverlaps(collisions);
+  const voices=[];
+  browser.build=(words,times,t,duration,custom,rect)=>{
+    const voice={words,times,rect,g:makeNode(),draws:[]};
+    voices.push(voice);
+    return voice;
+  };
+  browser.drawSpicyVoice=(voice,p)=>voice.draws.push(p);
+  browser.updateSpicyOverlaps(160.8);
+  const long=voices[1];
+  assert.notEqual(voices[0].rect.y,long.rect.y);
+  browser.updateSpicyOverlaps(161);
+  assert.equal(browser.S.spicyOverlapVoices.size,2);
+  assert.equal(voices.length,3);
+  assert.deepEqual(long.draws,[160.8,161]);
+  browser.updateSpicyOverlaps(163.8);
+  assert.equal(voices.length,4);
+  assert.deepEqual(long.draws,[160.8,161,163.8]);
+  browser.updateSpicyOverlaps(165.744);
+  assert.equal(browser.S.spicyOverlapVoices.size,1);
+  assert(long.g.removed);
+  browser.updateSpicyOverlaps(NaN);
+  assert.equal(browser.S.spicyOverlapVoices.size,0);
 
   vm.runInContext(slice(script,'function timestampedPosition','function startWindowsMediaFallback'),browser);
   const {clockPosition, readWindowsClock, readNativeClock}=browser;

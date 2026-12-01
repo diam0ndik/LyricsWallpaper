@@ -30,17 +30,64 @@ replace('<title>Kinetic Lyrics</title>', '<title>Kinetic Lyrics — Line Sync</t
 replace('</style>', `#lyricCredit{position:absolute;z-index:15;bottom:2vh;left:50%;transform:translateX(-50%);max-width:90vw;
   padding:.25em .6em;border-radius:4px;background:rgba(0,0,0,.68);color:#fff;font:12px "Segoe UI",sans-serif;text-align:center;pointer-events:auto}
 #lyricCredit a{color:inherit;text-decoration:underline}
+.spicy-overlap .box{overflow:hidden}
+.spicy-adlib{pointer-events:none}
+.spicy-adlib-word{display:inline-block;opacity:0}
+.spicy-adlib-word.on{opacity:1;animation:adlib-word-in .24s cubic-bezier(.15,.82,.22,1) both}
+.spicy-adlib-word.hot{color:var(--accent);text-shadow:0 0 .24em currentColor}
+@keyframes adlib-word-in{
+  0%{opacity:.15;transform:translateY(.32em) rotate(-5deg) scale(.8)}
+  70%{opacity:1;transform:translateY(-.04em) scale(1.05)}
+  100%{opacity:1;transform:none}
+}
+@media(prefers-reduced-motion:reduce){.spicy-adlib-word.on{animation:none}}
 </style>`);
 replace('<div id="dbg"></div>', '<div id="lyricCredit" hidden></div><div id="dbg"></div>');
 replaceBlock('function parseLRC(txt){', 'function prepLines(lines){');
 replaceBlock('/* penalise lyric files', 'function scoreCand');
 replaceBlock('/* LRCLIB "lyricsfile"', 'const HID=', fs.readFileSync(path.join(__dirname,'wallpaper-lyrics.js'),'utf8').replace('__BRIDGE_TOKEN__',token)+'\n');
 replace('const HID=', 'const keyHash=key=>hashStr(String(key)).toString(36);\nconst HID=');
+replace('const HID=', fs.readFileSync(path.join(__dirname,'overlapping-lyrics.js'),'utf8')+'\nconst HID=');
 replaceBlock('async function fetchLyrics(){', '/* ---------- sync diagnostics', fs.readFileSync(path.join(__dirname,'fetch-lyrics.js'),'utf8')+'\n');
 
+replace('L0.t-pv.t<.35)', 'L0.t-pv.t<.35&&!(pv.end>L0.t))');
+replace('out.push({...L,text:w.slice(0,h)', 'out.push({...L,end:Math.min(L.end??tMid,tMid),text:w.slice(0,h)');
+replace('function compose(words){const R0=streamOn()&&S.idx>=0?S.scene:(S.region||S.scene);', 'function compose(words,localRect){const scrolling=!localRect&&streamOn()&&S.idx>=0;const R0=localRect||(scrolling?S.scene:S.region||S.scene);');
+replace('(streamOn()&&S.idx>=0?compStream(words):declutter(composeOne(words),words))', '(scrolling?compStream(words):declutter(composeOne(words),words))');
+replace("if(camEff()==='follow'&&camOn()&&words.length>=4", "if(!localRect&&camEff()==='follow'&&camOn()&&words.length>=4");
+replace("if(camEff()==='stream'&&camOn()&&S.lastComp!=='stream')", "if(!localRect&&camEff()==='stream'&&camOn()&&S.lastComp!=='stream')");
+replace('function build(words,times,lineT,lineDur,custom){', 'function build(words,times,lineT,lineDur,custom,localRect){');
+replace("const g=document.createElement('div');g.className='grp';", "const g=document.createElement('div');g.className=localRect?'grp spicy-overlap':'grp';");
+replace('units:custom}]:compose(words),U=', 'units:custom}]:compose(words,localRect),U=');
+replace('if(S.dive){const d=S.dive;', 'if(!localRect&&S.dive){const d=S.dive;');
+replace('if(!S.low&&lineDur>1.2&&scn', 'if(!localRect&&!S.low&&lineDur>1.2&&scn');
+replace("const follow=camEff()==='follow'&&S.followZ>0;", "const follow=!localRect&&camEff()==='follow'&&S.followZ>0;");
+replace("if(camOn()&&!follow&&(S.camMode", "if(!localRect&&camOn()&&!follow&&(S.camMode");
+replace('if(journey()&&S.canvasMove)canvasArrange(C);', 'if(!localRect&&journey()&&S.canvasMove)canvasArrange(C);');
+replace('if(streamOn()&&S.pathLine)pathArrange(C);', 'if(!localRect&&streamOn()&&S.pathLine)pathArrange(C);');
+replace("  crumb('L');\n  S.carryFrom=", `  crumb('L');
+  if(spicyOverlapSlots()?.has(S.lines[i])){
+    if(S.cur){
+      S.cur.noCanvas=true;retire(S.cur);
+      streamClear();canvasClear();
+    }
+    S.cur=null;S.carryFrom=null;S.idx=i;
+    return;
+  }
+  S.carryFrom=`);
+replace('function addAdlib(c,text,t0){', 'function addAdlib(c,text,t0,host){');
+replace('const sc=S.scene,cam=c.P[0].cam,el=', 'const sc=c.noCanvas&&!host?c.P[0].scr:S.scene,cam=c.P[0].cam,el=');
+replace("el.style.transition='opacity .6s .3s';cam.appendChild(el);", "el.style.transition='opacity .6s .3s';if(host){el.style.left=sc.x+'px';el.style.top=sc.y+'px'}(host||cam).appendChild(el);");
 replace('requestAnimationFrame(()=>el.style.opacity=.55);', 'requestAnimationFrame(()=>el.style.opacity=.55);\n  return el;');
-replace("  if(VIS.ribbon)ribTick(p);", "  updateSpicyAdlibs(p,S.cur);\n  if(VIS.ribbon)ribTick(p);");
-replace("if(!S.clockMode){S.clockMode=true;", "if(!S.clockMode){updateSpicyAdlibs(NaN,null);S.clockMode=true;");
+replace("  if(VIS.ribbon)ribTick(p);", "  const overlap=updateSpicyOverlaps(p);\n  updateSpicyAdlibs(p,overlap||S.cur);\n  if(VIS.ribbon)ribTick(p);");
+replace("if(!S.clockMode){S.clockMode=true;", "if(!S.clockMode){updateSpicyOverlaps(NaN);updateSpicyAdlibs(NaN,null);S.clockMode=true;");
+replace("if(L&&L.text&&!ok){", "if(L&&L.text&&!spicyOverlapSlots()?.has(L)&&!ok){");
+const drawStart = '  for(const u of c.U){if(u.lead==null)';
+const drawEnd = '\n}\nrequestAnimationFrame(frame);';
+const draw = html.slice(html.indexOf(drawStart),html.indexOf(drawEnd,html.indexOf(drawStart)))
+  .replace('if(u.impact&&!c.flashed)', 'if(cameraFx&&u.impact&&!c.flashed)')
+  .replace('if(on&&!s.fired&&!c.noHot)', 'if(cameraFx&&on&&!s.fired&&!c.noHot)');
+replaceBlock(drawStart,drawEnd,'  drawSpicyVoice(c,p,kickNow,true);\n}\nfunction drawSpicyVoice(c,p,kickNow,cameraFx){\n'+draw);
 replace("if(on){S.hidden=true;S.reqId++;S.lines=[];", "if(on){S.hidden=true;renderLyricsCredit(null);S.reqId++;S.lines=[];");
 replace("S.pendTrack={lines:S.lines,src:S.src,at:now};S.reqId++;S.lines=[];", "S.pendTrack={lines:S.lines,src:S.src,credit:S.lyricCredit,at:now};renderLyricsCredit(null);S.reqId++;S.lines=[];");
 html=html.replaceAll('S.lines=P.lines;S.src=P.src;S.idx=-99;status(S.src)', 'S.lines=P.lines;S.src=P.src;renderLyricsCredit(P.credit);S.idx=-99;status(S.src)');
