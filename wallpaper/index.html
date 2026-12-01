@@ -149,6 +149,16 @@ html.idle #bg.drift,html.idle #anim canvas{animation-play-state:paused}
   padding:.25em .6em;border-radius:4px;background:rgba(0,0,0,.68);color:#fff;font:12px "Segoe UI",sans-serif;text-align:center;pointer-events:auto}
 #lyricCredit a{color:inherit;text-decoration:underline}
 .u .lyric-syllable:not(.sung),#ribbon .rl.cur .lyric-syllable:not(.sung){opacity:0}
+#support-vocals{position:absolute;inset:0;overflow:hidden;pointer-events:none}
+.support-vocal{position:absolute;left:var(--voice-x);top:var(--voice-y);width:64%;
+  transform:translate(-50%,-50%) rotate(var(--voice-tilt));color:var(--text);
+  font-size:clamp(23px,min(calc(var(--rh)*.084),calc(var(--rw)*.064)),118px);line-height:.96;
+  letter-spacing:-.025em;text-align:center;opacity:var(--voice-opacity,.19);overflow-wrap:anywhere;
+  animation:voice-in .3s ease-out}
+.support-tail{--voice-opacity:.24}
+@keyframes voice-in{from{opacity:0}to{opacity:var(--voice-opacity,.19)}}
+.support-vocal>span:not(.sung),.support-vocal .lyric-syllable:not(.sung){opacity:0}
+html.paused #support-vocals{opacity:.32}
 </style>
 </head>
 <body>
@@ -156,10 +166,11 @@ html.idle #bg.drift,html.idle #anim canvas{animation-play-state:paused}
 <div id="fg">
 <div id="rMain" class="reg">
   <div id="tickbox" class="reg"><div id="ticker"></div></div>
+  <div id="support-vocals" aria-hidden="true"></div>
   <div id="stage"></div>
   <div id="hud" class="reg">
   <div id="info"><img id="art" alt=""><div><div id="t"></div><div id="a"></div><div id="bar"><i></i></div></div></div>
-  <div id="sync"><button data-d="0.1" title="show lyrics earlier">« earlier</button><span id="nv">0.00s</span><button data-d="-0.1" title="show lyrics later">later »</button><button data-d="0" title="reset">↺</button><button data-r="1" title="reload lyrics, audio and clock">⟳</button><button data-h="1" title="hide lyrics for this song (click again to show)">✕</button></div>
+  <div id="sync"><button data-d="0.1" title="Show this song’s lyrics earlier (saved per song)">« earlier</button><span id="nv">0.00s</span><button data-d="-0.1" title="Show this song’s lyrics later (saved per song)">later »</button><button data-d="0" title="Reset this song’s offset">↺</button><button data-r="1" title="reload lyrics, audio and clock">⟳</button><button data-h="1" title="hide lyrics for this song (click again to show)">✕</button></div>
   <div id="status"></div></div>
 </div>
 <div id="rRib" class="reg"><div id="ribbon"><div id="rib"></div></div></div>
@@ -199,8 +210,8 @@ const shuffle=a=>{for(let i=a.length-1;i>0;i--){const j=Math.floor(RR()*(i+1));[
 const T=(x,y,r=0,s=1)=>`translate(${x}px,${y}px) translate(-50%,-50%) rotate(${r}deg) scale(${s})`;
 const status=m=>$('status').textContent=m;
 const baseClock=()=>S.basePos+(S.playing&&!S.stall?(performance.now()-S.baseT)/1000:0);
-const rawPos=()=>baseClock()+(S.kCur||0);
-const pos=()=>rawPos()+S.offset/1000+SY.nudge+(SY.enabled?SY.auto:0);
+const rawPos=()=>S.mediaClock?clockPosition(S.mediaClock,performance.now()):baseClock();
+const pos=()=>rawPos()+S.offset/1000+SY.nudge+(SY.enabled&&!S.mediaClock?SY.auto:0);
 
 /* ---------- measuring ---------- */
 const meas=document.createElement('span');
@@ -965,7 +976,11 @@ function retire(c){
 }
 function showLine(i){
   crumb('L');
-  S.carryFrom=S.cur&&!journey()&&!streamOn()?S.cur.U:null;retire(S.cur);S.cur=null;S.idx=i;
+  const previous=S.cur;
+  const overlap=previous?.lyric&&previous.lyric!==S.lines[i]&&previous.lyric.end>pos();
+  S.carryFrom=!overlap&&previous&&!journey()&&!streamOn()?previous.U:null;
+  if(overlap)previous.g.remove();else retire(previous);
+  S.cur=null;S.idx=i;
   let words,times,t0,syllables;
   if(i<0){ if(!S.title)return; words=S.title.split(/\s+/).filter(Boolean); times=words.map(()=>-1e9); t0=-1e9; }
   else{
@@ -986,7 +1001,7 @@ function showLine(i){
   // a line repeated straight after itself (or mostly the same words) gets a fresh look instead of words sliding in place
   if(S.carryFrom&&i>0&&S.lines[i-1]&&S.lines[i-1].text){const k=t=>t.toLowerCase().replace(/[^\p{L}\p{N} ]/gu,'').split(/\s+/).filter(Boolean),
     a=k(S.lines[i-1].text),b=k(S.lines[i].text||'');const sh=b.filter(w=>a.includes(w)).length;if(b.length&&sh/b.length>.6)S.carryFrom=null}
-  S.cur=build(words,times,t0,i>=0&&S.lines[i+1]?S.lines[i+1].t-t0:0,null,syllables);S.carryFrom=null;
+  S.cur=build(words,times,t0,i>=0&&S.lines[i+1]?S.lines[i+1].t-t0:0,null,syllables);S.cur.lyric=S.lines[i];S.carryFrom=null;
 }
 // instrumental break: song title + artist, calm and centred, breathing with the light
 function showBreak(t0){
@@ -1259,24 +1274,98 @@ async function bridgeRequest(path,timeout){
 }
 const requestLyrics=meta=>bridgeRequest('/now-playing?'+qs(meta),27000);
 
+function timestampedPosition(media,now){
+  if(!Number.isFinite(media.position)||media.position<0||!Number.isFinite(media.updatedAt)||media.updatedAt<=0)return null;
+  const age=(now-media.updatedAt)/1000;
+  if(age<-.35||age>86400)return null;
+  const rate=media.playing?(media.rate>0&&media.rate<=4?media.rate:1):0;
+  const position=media.position+Math.max(0,age)*rate;
+  if(media.duration>0&&position>media.duration+1)return null;
+  return {position,rate};
+}
+
+function clockPosition(clock,now){
+  const elapsed=Math.max(0,now-clock.at)/1000;
+  const correction=clock.correction||0;
+  const slide=Math.sign(correction)*Math.min(Math.abs(correction),elapsed*.24);
+  return clock.position+elapsed*clock.rate+slide;
+}
+
+function alignMediaClock(clock,position,rate,now,seek=false){
+  if(!clock)return {position,rate,at:now,correction:0};
+  const current=clockPosition(clock,now),error=position-current;
+  if(seek||clock.rate!==rate||Math.abs(error)>=.85||rate===0){
+    return {...clock,position,rate,at:now,correction:0};
+  }
+  if(Math.abs(error)<.035)return clock;
+  return {...clock,position:current,rate,at:now,correction:error};
+}
+
+function readNativeClock(clock,position,now,playing,seek){
+  const whole=Math.abs(position-Math.round(position))<.02;
+  const current=clock?clockPosition(clock,now):position;
+  const earliest=position-(whole ? .10 : .08),latest=position+(whole ? 1.12 : .22);
+  const target=seek?position+(whole&&playing ? .35 : 0):Math.max(earliest,Math.min(latest,current));
+  return alignMediaClock(clock,target,playing?(clock?.resumeRate||1):0,now,seek);
+}
+
+function readWindowsClock(clock,media,wall,now){
+  if(clock?.fromWindows&&media.updatedAt<clock.reportAt)return null;
+  // Some sessions resend an unchanged raw position with a fresh report time.
+  const repeated=clock?.fromWindows&&media.playing&&clock.reportPlaying&&media.position===clock.reportPos;
+  const reportAt=repeated?clock.reportAt:media.updatedAt;
+  const time=timestampedPosition({...media,updatedAt:reportAt},wall);
+  if(!time)return null;
+  const next=alignMediaClock(clock,time.position,time.rate,now);
+  return {...next,fromWindows:true,readAt:now,reportAt,reportPos:media.position,
+    reportPlaying:!!media.playing,resumeRate:time.rate||clock?.resumeRate||1};
+}
+
+function setClockPlaying(playing){
+  const clock=S.mediaClock;
+  if(!clock||(clock.rate>0)===playing)return;
+  const now=performance.now();
+  S.mediaClock={...clock,position:clockPosition(clock,now),at:now,rate:playing?(clock.resumeRate||1):0,correction:0};
+}
+
+function preciseMediaClock(now=performance.now()){
+  const clock=S.mediaClock;
+  return clock?.fromWindows&&now-clock.readAt<3600?clock:null;
+}
+
 function startWindowsMediaFallback(applyPlayback,applyTimeline){
   let pending=false,usingFallback=false;
   const needsFallback=()=>S.mediaEnabled!==false&&performance.now()-(S.nativeMediaAt??-8000)>7000;
   async function poll(){
-    if(pending||!needsFallback())return;
+    if(pending||S.mediaEnabled===false)return;
     pending=true;
     try{
       const media=await bridgeRequest('/media',1600);
-      if(!needsFallback())return;
+      if(S.mediaEnabled===false)return;
+      const fallback=needsFallback();
       if(media?.title){
-        usingFallback=true;
         const [title,artist]=fixMeta(media.title,media.artist);
-        const changed=title!==S.title||artist!==S.artist||!!(album&&S.album&&album!==S.album);
-        if(changed)S.lastTL=null;
-        setTrack(media.title,media.artist,media.albumTitle);
+        const sameArtist=artist===S.artist||!!artist&&!!S.artist&&sim(mainArtist(artist),mainArtist(S.artist))===1;
+        const changed=title!==S.title||!sameArtist;
+        if(changed&&!fallback)return;
+        if(fallback){
+          usingFallback=true;
+          if(changed)S.lastTL=null;
+          setTrack(media.title,media.artist,media.albumTitle);
+        }
+        const now=performance.now();
+        const wall=Date.now(),native=S.nativePlayback;
+        if(!fallback&&native&&wall-native.at<1400&&media.playing!==native.playing&&media.updatedAt<native.at)return;
+        const clock=readWindowsClock(S.mediaClock,media,wall,now);
+        if(!clock){
+          if(fallback){applyPlayback(!!media.playing);applyTimeline(media)}
+          return;
+        }
         applyPlayback(!!media.playing);
-        applyTimeline(media);
-      }else if(usingFallback){
+        S.mediaClock=clock;
+        if(media.duration>0)S.dur=media.duration;
+        S.tlRaw=media.position;
+      }else if(fallback&&usingFallback){
         applyPlayback(false);
         usingFallback=false;
       }
@@ -1284,8 +1373,69 @@ function startWindowsMediaFallback(applyPlayback,applyTimeline){
       if(!S.title)status('waiting for music · check local helper');
     }finally{pending=false}
   }
-  setInterval(poll,1800);
+  setInterval(poll,900);
   setTimeout(poll,500);
+}
+
+function prepareSupportVocals(lines, background){
+  const groups=background.map(line=>({start:line.t,end:line.end,line,tail:false}));
+  lines.forEach((line,i)=>{
+    const next=lines[i+1];
+    if(line.text&&next&&line.end>next.t)groups.push({start:next.t,end:line.end,line,next,tail:true});
+  });
+  return groups.sort((a,b)=>a.start-b.start);
+}
+
+function activeSupportVocals(groups,p){
+  return groups.filter(group=>p>=group.start&&p<group.end);
+}
+
+function supportVocalNode(group){
+  const el=document.createElement('div');
+  el.className=group.tail?'support-vocal support-tail':'support-vocal';
+  el.dir='auto';
+  const words=tokenize(group.line.text);
+  const {times,syllables}=timingForLine(group.line,words,group.next);
+  const seed=hashStr(group.line.text+'|'+group.start)>>>0;
+  const fonts=['f-cond','f-black','f-impact','f-serif'];
+  el.style.setProperty('--voice-x',(32+seed%37)+'%');
+  el.style.setProperty('--voice-y',([16,25,72,83][seed%4])+'%');
+  el.style.setProperty('--voice-tilt',(seed%17-8)+'deg');
+  const spans=words.map((word,i)=>{
+    if(i&&!CJK.test(words[i-1]))el.append(' ');
+    const span=document.createElement('span');
+    span.className=fonts[(seed+i*3)%fonts.length]+((seed+i)%3?' ghost':(seed+i)%2?' acc':'');
+    const parts=fillTimedWord(span,word,syllables[i]);
+    el.append(span);
+    return {el:span,t:times[i],syllables:parts};
+  });
+  return {el,spans};
+}
+
+function renderSupportVocals(p){
+  const layer=$('support-vocals');
+  const plan=S.supportVocals;
+  const active=VIS.main&&plan?.lines===S.lines?activeSupportVocals(plan.groups,p):[];
+  const nodes=S.supportNodes??=new Map();
+  for(const [group,node] of nodes){
+    if(active.includes(group))continue;
+    node.el.remove();
+    nodes.delete(group);
+  }
+  for(const group of active){
+    let node=nodes.get(group);
+    if(!node){
+      node=supportVocalNode(group);
+      nodes.set(group,node);
+    }
+    for(const word of node.spans){
+      word.el.classList.toggle('sung',p>=word.t);
+      revealSyllables(word,p);
+    }
+  }
+  const ordered=active.map(group=>nodes.get(group).el);
+  const same=ordered.length===layer.children.length&&ordered.every((el,i)=>el===layer.children[i]);
+  if(!same)layer.replaceChildren(...ordered);
 }
 
 const keyHash=key=>hashStr(String(key)).toString(36);
@@ -1315,7 +1465,7 @@ async function fetchLyrics(){
     const data=hit?cached.data:await requestLyrics(meta);
     if(id!==S.reqId)return;
     DG.begin(key,[],S.dur);
-    if(!data.lines.length){
+    if(!data.lines.length&&!data.background?.length){
       S.provLog=data.reason;
       DG.chose(null,null);
       status(data.reason==='no_match'?'no exact track match':'no timed lyrics');
@@ -1325,9 +1475,10 @@ async function fetchLyrics(){
       if(S.cache.size>=40)S.cache.delete(S.cache.keys().next().value);
       S.cache.set(cacheKey,{at:Date.now(),data});
     }
-    const precision=data.lines.some(line=>line.cues?.length)?'syllable sync':'line sync';
+    const precision=(data.lines.some(line=>line.cues?.length)||data.background?.some(line=>line.cues?.length))?'syllable sync':'line sync';
     S.src=(CREDIT_LABELS[data.credit.source]||'unknown source')+' · '+precision;
     S.lines=prepLines(data.lines);
+    S.supportVocals={lines:S.lines,groups:prepareSupportVocals(S.lines,data.background||[])};
     S.lyDur=data.duration||0;
     S.idx=-99;
     renderLyricsCredit(data.credit);
@@ -2021,14 +2172,6 @@ function updBar(){const b=$('bar');if(!b)return;const p=rawPos();let d=S.dur>0?S
   if(d&&p>d+2)d=p+5;
   const show=d>0&&S.title&&isFinite(p);b.style.visibility=show?'':'hidden';
   if(show)b.firstChild.style.transform=`scaleX(${Math.max(0,Math.min(1,p/d)).toFixed(4)})`}
-// browser players (YouTube in Chrome/Edge...) report the position rarely: if no report came for a while and the
-// song's audio has gone silent (buffering), hold the lyrics clock instead of running ahead. Max 15 s per hold.
-function stallCheck(now){
-  const stale=S.playing&&S.lastTLT&&now-S.lastTLT>9000,
-        silent=S.audioT&&now-S.audioT<600&&(AU.soundT2||0)>(S.songT||0)&&now-(AU.soundT2||0)>1200;
-  if(!S.stall){if(stale&&silent&&(S.stallUsed||0)<45000&&(AU.soundT2||0)>(S.stallNoMore||0)){S.basePos=baseClock();S.baseT=now;S.stall=true;S.stallAt=now;S.stalls=(S.stalls||0)+1}}
-  else if(!S.playing||!silent||!stale||now-S.stallAt>15000){if(now-S.stallAt>15000)S.stallNoMore=AU.soundT2||0;S.stallUsed=(S.stallUsed||0)+(now-S.stallAt);S.baseT=now;S.stall=false}
-}
 function frame(now){
   requestAnimationFrame(frame);
   S.beatS+=(S.beat-S.beatS)*(S.beat>S.beatS?.12:.04);
@@ -2037,16 +2180,13 @@ function frame(now){
   const t=now/1000,cam=`rotate(${(Math.sin(t*.11)*.8).toFixed(2)}deg) scale(${(1+S.beatS*.008+Math.sin(t*.07)*.01).toFixed(4)})`;
 
   if(now-(S.barT||0)>250){S.barT=now;try{updBar()}catch(e){}}
-  try{stallCheck(now)}catch(e){}
-  if(now-SY.lastCalc>2000){SY.lastCalc=now;if(SY.enabled&&S.lines.length)calcSync()}
+  if(now-SY.lastCalc>2000){SY.lastCalc=now;if(SY.enabled&&!S.mediaClock&&S.lines.length)calcSync()}
   if(SY.flashT&&now-SY.flashT>3500){SY.flashT=0;status(S.src||'')}
   {const dt=now-(S.lastF||now);S.lastF=now;S.ft=(S.ft||[]);S.ft.push([now,dt]);while(S.ft.length&&now-S.ft[0][0]>3000)S.ft.shift();if(dt>50)S.longF=(S.longF||0)+1}
   if(S.debug&&now-(S.dgT||0)>2000){S.dgT=now;let r=$('dgrep');if(!r){r=document.createElement('pre');r.id='dgrep';r.style.cssText='position:fixed;left:2%;top:4%;margin:0;padding:12px 16px;font:13px/1.35 Consolas,monospace;color:#e8f6e8;background:rgba(0,0,0,.82);border:1px solid #3a3;z-index:99;white-space:pre;pointer-events:none';document.body.appendChild(r)}try{r.textContent=DG.report()}catch(e){r.textContent='diag error '+e}{const R=S.scene||{x:0,y:0,w:innerWidth,h:innerHeight};r.style.left=(R.x+R.w*.015)+'px';r.style.top=(R.y+R.h*.03)+'px'}r.style.display='block'}
   else if(!S.debug&&S.dgT){S.dgT=0;const r=$('dgrep');if(r)r.style.display='none'}
   if(S.debug){const c=$('clk');c.style.display='block';if(S.hud){c.style.left=(S.hud.x+S.hud.w/2)+'px';c.style.top=(S.hud.y+S.hud.h*.4)+'px'}
-    c.textContent=`clock ${pos().toFixed(2)}  raw ${(S.tlRaw??-1).toFixed(2)}\nline ${S.idx}/${S.lines.length}  playing ${S.playing}\ncorr ${(S.kCur||0).toFixed(2)} bias ${S.snapBias.toFixed(2)} spread ${(S.kSpread||0).toFixed(2)}  tl ${S.tlCount||0} stale ${S.tlStale||0} hold ${S.stalls||0}${S.stall?'*':''} snaps ${S.snaps||0} pb ${S.pbCount||0}\nraw ${(AU.raw||0).toFixed(3)} audio#${S.audioN||0} fx L${AU.low.toFixed(2)} M${AU.mid.toFixed(2)} H${AU.high.toFixed(2)} flat${AU.flat.toFixed(2)} dist${AU.dist.toFixed(2)} voc${AU.vocal.toFixed(2)}  k${AU.cnt.kick} h${AU.cnt.hat} d${AU.cnt.drop}\nauto ${SY.auto.toFixed(2)} nudge ${SY.nudge.toFixed(2)} offs ${S.offset}\nSTRIP ${STRIP}  fps ${(S.ft.length/3).toFixed(0)}  worst ${Math.max(...S.ft.map(f=>f[1])).toFixed(0)}ms  long>50ms ${S.longF||0}\ncanvas ${innerWidth}x${innerHeight} dpr ${devicePixelRatio}\n${S.src||''}  |  ${S.provLog}\nsection ${S.sec?S.sec.type+' '+S.sec.num+' line '+(S.sec.i+1)+'/'+S.sec.n:'-'}\nmood ${S.mood.src} int ${S.mood.intensity.toFixed(2)} dark ${S.mood.dark.toFixed(2)} bpm ${S.mood.bpm||'-'} now ${S.moodNow.toFixed(2)} sec ${(AU.secE??0).toFixed(2)} bias ${S.fontBias||'-'} tags ${S.mood.tags.slice(0,4).map(t=>t.name).join(',')}`}else $('clk').style.display='none';
-  if(S.kLo!=null){const tgt=(S.kLo+S.kHi)/2,d=tgt-(S.kCur||0);if(Math.abs(d)>.002)S.kCur=(S.kCur||0)+Math.sign(d)*Math.min(Math.abs(d),.006)}
-  if(S.slew){const step=Math.sign(S.slew)*Math.min(Math.abs(S.slew),Math.max(.004,Math.abs(S.slew)*.06));S.basePos+=step;S.slew-=step;if(Math.abs(S.slew)<.002)S.slew=0}
+    c.textContent=`clock ${preciseMediaClock()?'Windows':S.mediaClock?'native/holdover':'fallback'} ${pos().toFixed(2)}  raw ${(S.tlRaw??-1).toFixed(2)}\nline ${S.idx}/${S.lines.length}  playing ${S.playing}\ncorr ${(S.kCur||0).toFixed(2)} bias ${S.snapBias.toFixed(2)} spread ${(S.kSpread||0).toFixed(2)}  tl ${S.tlCount||0} stale ${S.tlStale||0} hold ${S.stalls||0}${S.stall?'*':''} snaps ${S.snaps||0} pb ${S.pbCount||0}\nraw ${(AU.raw||0).toFixed(3)} audio#${S.audioN||0} fx L${AU.low.toFixed(2)} M${AU.mid.toFixed(2)} H${AU.high.toFixed(2)} flat${AU.flat.toFixed(2)} dist${AU.dist.toFixed(2)} voc${AU.vocal.toFixed(2)}  k${AU.cnt.kick} h${AU.cnt.hat} d${AU.cnt.drop}\nauto ${SY.auto.toFixed(2)} nudge ${SY.nudge.toFixed(2)} offs ${S.offset}\nSTRIP ${STRIP}  fps ${(S.ft.length/3).toFixed(0)}  worst ${Math.max(...S.ft.map(f=>f[1])).toFixed(0)}ms  long>50ms ${S.longF||0}\ncanvas ${innerWidth}x${innerHeight} dpr ${devicePixelRatio}\n${S.src||''}  |  ${S.provLog}\nsection ${S.sec?S.sec.type+' '+S.sec.num+' line '+(S.sec.i+1)+'/'+S.sec.n:'-'}\nmood ${S.mood.src} int ${S.mood.intensity.toFixed(2)} dark ${S.mood.dark.toFixed(2)} bpm ${S.mood.bpm||'-'} now ${S.moodNow.toFixed(2)} sec ${(AU.secE??0).toFixed(2)} bias ${S.fontBias||'-'} tags ${S.mood.tags.slice(0,4).map(t=>t.name).join(',')}`}else $('clk').style.display='none';
   // idle -> clock
   const dimPause=S.pauseMode==='dim'&&S.title&&!S.playing&&S.lines.length&&now-S.idleSince<300000;
   if(dimPause!==!!S.dimmed){S.dimmed=dimPause;root.classList.toggle('paused',dimPause)}
@@ -2054,7 +2194,7 @@ function frame(now){
   const credit=$('lyricCredit');
   credit.hidden=idle||!S.lyricCredit;
   if(idle){
-    if(!S.clockMode){S.clockMode=true;$('ticker').style.opacity=0;$('info').style.visibility='hidden'}
+    if(!S.clockMode){renderSupportVocals(NaN);S.clockMode=true;$('ticker').style.opacity=0;$('info').style.visibility='hidden'}
     showClock();
     const c=S.cur;if(c)for(const u of c.U)if(!u.on){u.on=true;u.el.style.transform=u.final;u.el.style.opacity=u.op;u.el.classList.add('on')}
     if(c)for(const sp of c.spans)sp.el.classList.add('on');
@@ -2064,8 +2204,9 @@ function frame(now){
   const p=pos();let i=-1;
   for(let k=0;k<S.lines.length;k++){if(S.lines[k].t<=p)i=k;else break}
   // ignore tiny backwards wobble near a line boundary (only go back on a real seek)
-  if(i<S.idx&&S.idx>=0&&S.lines[S.idx]&&p>S.lines[S.idx].t-.8)i=S.idx;
+  if(!S.mediaClock&&i<S.idx&&S.idx>=0&&S.lines[S.idx]&&p>S.lines[S.idx].t-.8)i=S.idx;
   if(i!==S.idx){S.idx=i;if(VIS.main){try{showLine(i)}catch(e){S.lineErr=(S.lineErr||0)+1;softReset('line error')}}if(VIS.ribbon)ribSet(i);if(VIS.echo)echoNext(i)}
+  renderSupportVocals(p);
   if(VIS.ribbon)ribTick(p);
   const c=S.cur;if(!c)return;
   const kickNow=S.moodOn&&now-AU.lastKick<40;
@@ -2132,12 +2273,13 @@ function fixMeta(title,artist){
 function setTrack(title,artist,album){
   if(!title)return;
   try{[title,artist]=fixMeta(title,artist)}catch(e){}
-  const changed=title!==S.title||artist!==S.artist;
+  const changed=title!==S.title||artist!==S.artist||!!(album&&S.album&&album!==S.album);
   if(S.pendTrack){const P=S.pendTrack;S.pendTrack=null;
     if(changed)S.tcLat=Math.round(performance.now()-P.at);           // how late the title came after the new timeline (diagnostics)
     else{S.lines=P.lines;S.src=P.src;renderLyricsCredit(P.credit);S.idx=-99;status(S.src)}}
   S.title=title||'';S.artist=artist||'';S.album=album||'';
   if(!changed)return;
+  S.mediaClock=null;S.basePos=0;S.baseT=performance.now();
   $('t').textContent=S.title;$('a').textContent=S.artist;
   // background title ticker: only as many copies as needed to loop seamlessly (it used to be a ~70,000px wide layer)
   {const tk=$('ticker'),one=S.title+' — ';tk.textContent=one;const w=Math.max(1,tk.scrollWidth),box=tk.parentElement.getBoundingClientRect().width||innerWidth;
@@ -2198,8 +2340,12 @@ if(window.wallpaperRegisterMediaPropertiesListener){
   wallpaperRegisterMediaStatusListener(e=>{S.mediaEnabled=e.enabled;if(!e.enabled)status('enable media integration in WE settings')});
   wallpaperRegisterMediaPropertiesListener(e=>{if(e?.title)S.nativeMediaAt=performance.now();try{DG.ev('TITLE',(e&&e.title||'').slice(0,18))}catch(x){}setTrack(e.title,e.artist,e.albumTitle)});
   wallpaperRegisterMediaThumbnailListener(e=>{try{DG.ev('cover',e&&e.thumbnail?String(e.thumbnail.length):'none')}catch(x){}if(!e.thumbnail||e.thumbnail===S.thumb)return;S.thumb=e.thumbnail;$('art').src=e.thumbnail;softBg(e.thumbnail);accentFromImage(e.thumbnail);setEcho()});
-  function applyPlayback(pl){S.pbCount=(S.pbCount||0)+1;S.pbState=pl;if(pl===S.playing)return;const p=baseClock();S.stall=false;S.playing=pl;if(!pl)S.idleSince=performance.now();S.basePos=p;S.baseT=performance.now()}
-  wallpaperRegisterMediaPlaybackListener(e=>applyPlayback(e.state===window.wallpaperMediaIntegration.PLAYBACK_PLAYING));
+  function applyPlayback(pl){S.pbCount=(S.pbCount||0)+1;S.pbState=pl;if(pl===S.playing)return;const p=baseClock();S.stall=false;S.playing=pl;if(!pl)S.idleSince=performance.now();S.basePos=p;S.baseT=performance.now();setClockPlaying(pl)}
+  wallpaperRegisterMediaPlaybackListener(e=>{
+    const playing=e.state===window.wallpaperMediaIntegration.PLAYBACK_PLAYING;
+    S.nativePlayback={playing,at:Date.now()};
+    applyPlayback(playing);
+  });
   function applyTimeline(e){
     if(!e)return;const now=performance.now(),pos=+e.position;if(!isFinite(pos)||pos<0||pos>36000)return;if(S.stall){S.stall=false;S.baseT=now}S.tlCount=(S.tlCount||0)+1;S.tlRaw=pos;try{DG.tl();DG.ev('time',pos.toFixed(0)+'/'+(+e.duration||0).toFixed(0))}catch(e){}
     {const nd=+e.duration;
@@ -2214,26 +2360,12 @@ if(window.wallpaperRegisterMediaPropertiesListener){
     const dtR=first?0:(now-S.lastTLT)/1000,adv=first?0:pos-S.lastTL;
     S.lastTL=pos;S.lastTLT=now;
     if(!first&&adv>0&&S.pbState!==false)S.playing=true;
-    // Spotify reports whole seconds (floor), so the true position is in [pos, pos+1) + a little report lag.
-    // Spotify reports floor(seconds). Each report says: true position is in [pos, pos+1).
-    // Intersect those windows over time -> the clock's correction narrows to the real phase.
-    const c=baseClock(),lo=pos-c,hi=pos+1-c,est=c+(S.kCur||0);
-    // rounding + report lag can make a report up to ~1.3s 'earlier' than the last one; only bigger jumps are real seeks
-    const seek=first||adv<-1.6||adv>dtR+2.2||est<pos-1.8||est>pos+2.8;
-    if(seek||!S.playing){S.basePos=pos;S.baseT=now;S.kCur=S.snapBias;S.kLo=S.kHi=S.snapBias;S.kRes=[0];S.kLearned=false;SY.last=-1;S.snaps=(S.snaps||0)+1}
-    else{
-      // Each report is floor(true position at some earlier moment): it can only be BEHIND the song, never ahead.
-      // So the true correction k >= every residual, and the largest residual is a hard lower bound.
-      // k sits just above it; the expected gap shrinks as reports pile up (~1.15/(n+1)).
-      S.kRes.push(lo);if(S.kRes.length>14)S.kRes.shift();
-      const n=S.kRes.length,mx=Math.max(...S.kRes),mn=Math.min(...S.kRes);S.kSpread=mx-mn;
-      const est=mx+1.15/(n+1);S.kLo=S.kHi=est;
-      // remember the settled value so the next song / seek starts already compensated
-      if(n>=10&&!S.kLearned){S.kLearned=true;S.snapBias=Math.max(-1.5,Math.min(2,S.snapBias*.5+est*.5));
-        try{localStorage.setItem('kl:snapBias',S.snapBias.toFixed(3))}catch(e){}}
-    }
+    const seek=!S.mediaClock||(!first&&(adv<-1.6||adv>dtR+2.2));
+    S.mediaClock=readNativeClock(S.mediaClock,pos,now,S.playing,seek);
+    if(seek){SY.last=-1;S.snaps=(S.snaps||0)+1}
+
   }
-  wallpaperRegisterMediaTimelineListener(e=>{if(e&&Number.isFinite(+e.position))S.nativeMediaAt=performance.now();applyTimeline(e)});
+  wallpaperRegisterMediaTimelineListener(e=>{if(e&&Number.isFinite(+e.position))S.nativeMediaAt=performance.now();if(!preciseMediaClock())applyTimeline(e)});
   startWindowsMediaFallback(applyPlayback,applyTimeline);
   if(window.wallpaperRegisterAudioListener)wallpaperRegisterAudioListener(onAudio);
   if(!S.title)status('waiting for music…');

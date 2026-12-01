@@ -69,58 +69,51 @@ function vocalText(group) {
   return { text: text.trim(), cues };
 }
 
-function toLines(body) {
-  if (!body || !['Line', 'Syllable'].includes(body.Type) || !Array.isArray(body.Content)) return [];
+function makeVocal(group, timed) {
+  const syllables = group.Syllables || [];
+  const t = group.StartTime ?? syllables[0]?.StartTime;
+  const end = group.EndTime ?? syllables.at(-1)?.EndTime;
+  const { text, cues } = timed ? vocalText(group) : { text: (group.Text || '').trim(), cues: [] };
+  if (!Number.isFinite(t) || t < 0 || !text) return null;
+  const vocal = { t, text: text.replace(/\s+/g, ' ') };
+  if (Number.isFinite(end) && end > t) vocal.end = end;
+  if (cues.some(([, time]) => Number.isFinite(time))) vocal.cues = cues;
+  return vocal;
+}
+
+function toLyrics(body) {
+  const lines = [];
+  const background = [];
+  if (!body || !['Line', 'Syllable'].includes(body.Type) || !Array.isArray(body.Content)) return { lines, background };
   const vocals = [];
+  const timed = body.Type === 'Syllable';
+  const seen = new Set();
   for (const row of body.Content) {
     if (row.Type !== 'Vocal') continue;
-    const group = body.Type === 'Syllable' ? row.Lead : row;
-    if (!group) continue;
-    const syllables = group.Syllables || [];
-    const t = group.StartTime ?? syllables[0]?.StartTime;
-    const end = group.EndTime ?? syllables.at(-1)?.EndTime;
-    const lead = body.Type === 'Syllable' ? vocalText(group) : {text:(row.Text || '').trim(),cues:[]};
-    let {text,cues} = lead;
-    if (!Number.isFinite(t) || t < 0 || !text) continue;
-    if (body.Type === 'Syllable') {
-      for (const part of row.Background || []) {
-        const background = vocalText(part);
-        if (!background.text || background.text === lead.text) continue;
-        const offset = compactLength(text);
-        cues.push(...background.cues.map(([i, time]) => [offset + (i ? i + 1 : 0), time]));
-        text += ' (' + background.text + ')';
-      }
+    const group = timed ? row.Lead : row;
+    const lead = group && makeVocal(group, timed);
+    if (lead) vocals.push(lead);
+    if (!timed) continue;
+    for (const group of row.Background || []) {
+      const vocal = makeVocal(group, true);
+      if (!vocal) continue;
+      const lastCue = vocal.cues?.reduce((latest, [, time]) => Number.isFinite(time) ? Math.max(latest, time) : latest, vocal.t) ?? vocal.t;
+      vocal.end ??= lastCue + 1;
+      const key = JSON.stringify([vocal.t, vocal.end, vocal.text]);
+      if (!seen.has(key)) background.push(vocal);
+      seen.add(key);
     }
-    vocals.push({ t, end, text: text.replace(/\s+/g, ' '), cues });
   }
-  const merged = [];
+  let latestEnd = 0;
+  let latestStart = 0;
   for (const line of vocals.sort((a, b) => a.t - b.t)) {
-    const previous = merged.at(-1);
-    if (previous?.t !== line.t) {
-      merged.push(line);
-      continue;
-    }
-    if (line.text !== previous.text) {
-      const offset = compactLength(previous.text);
-      if (previous.cues.length && line.cues.length) {
-        previous.cues.push([offset, line.t], ...line.cues.map(([i,time]) => [offset+i+1,time]));
-      }
-      previous.text += ' / ' + line.text;
-    }
-    previous.end = Math.max(previous.end || 0, line.end || 0);
+    if (latestEnd > latestStart && line.t - latestEnd >= 1) lines.push({ t: latestEnd, text: '', inst: true });
+    lines.push(line);
+    latestStart = line.t;
+    latestEnd = Math.max(latestEnd, line.end ?? 0);
   }
-  const lines = [];
-  for (const [i, line] of merged.entries()) {
-    const result = { t: line.t, text: line.text };
-    if (Number.isFinite(line.end) && line.end > line.t) result.end = line.end;
-    if (line.cues.some(([,time])=>Number.isFinite(time))) result.cues = line.cues;
-    lines.push(result);
-    const next = merged[i + 1];
-    if (Number.isFinite(line.end) && line.end > line.t && (!next || next.t - line.end >= 1)) {
-      lines.push({ t: line.end, text: '', inst: true });
-    }
-  }
-  return lines;
+  if (latestEnd > latestStart) lines.push({ t: latestEnd, text: '', inst: true });
+  return { lines, background };
 }
 
 const CYRILLIC = 'абвгдеёжзийклмнопрстуфхцчшщъыьэюя';
@@ -165,8 +158,8 @@ async function nowPlaying(params) {
   const match = selectTrack(search?.results, params);
   if (!match) return { lines: [], reason: 'no_match' };
   const body = await apiRequest('/v1/lyrics/' + match.id);
-  const lines = toLines(body);
-  if (!lines.length) return { lines, reason: 'no_sync' };
+  const {lines,background} = toLyrics(body);
+  if (!lines.length && !background.length) return { lines, reason: 'no_sync' };
   const credit = { source: body.source };
   if (body.source === 'spicy_lyrics') {
     for (const [name, role] of [['uploader', 'Uploader'], ['maker', 'Maker']]) {
@@ -174,7 +167,7 @@ async function nowPlaying(params) {
       if (person) credit[name] = { username: person.username, url: person.url };
     }
   }
-  return { lines, duration: match.duration, credit };
+  return { lines, background, duration: match.duration, credit };
 }
 
 function send(res, status, data) {

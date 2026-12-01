@@ -19,11 +19,13 @@ while ($true) {
         if ($session) {
             $props = Await-WinRT ($session.TryGetMediaPropertiesAsync()) $mediaPropertiesType
             $time = $session.GetTimelineProperties()
-            $status = $session.GetPlaybackInfo().PlaybackStatus.ToString()
+            $playback = $session.GetPlaybackInfo()
+            $status = $playback.PlaybackStatus.ToString()
             if ($props.Title) {
                 $data = @{title=$props.Title; artist=$props.Artist; albumTitle=$props.AlbumTitle;
                     position=$time.Position.TotalSeconds; duration=$time.EndTime.TotalSeconds;
-                    playing=($status -eq 'Playing')}
+                    playing=($status -eq 'Playing'); updatedAt=$time.LastUpdatedTime.ToUnixTimeMilliseconds();
+                    rate=$playback.PlaybackRate}
             }
         }
         if ($data) { [Console]::WriteLine((ConvertTo-Json -InputObject $data -Compress)) }
