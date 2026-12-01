@@ -1,7 +1,7 @@
 Kinetic Lyrics — Line Sync
 Локальная версия обоев Kinetic Lyrics от Il-Kikkinu с API Spicy Lyrics.
 
-1. Скопируйте папку wallpaper из репозитория. В ней лежат
+1. Распакуйте архив. Скопируйте папку Kinetic-Lyrics-Line-Sync, в которой лежат
    project.json и index.html, в каталог wallpaper_engine\projects\myprojects.
    В Steam установка Wallpaper Engine открывается через «Управление» →
    «Просмотреть локальные файлы». Если обои уже открыты, обновите список
