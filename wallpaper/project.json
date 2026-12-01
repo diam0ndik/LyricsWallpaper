@@ -81,6 +81,10 @@
         "index": 8,
         "options": [
           {
+            "label": "Drift — continuous lyric canvas",
+            "value": "drift"
+          },
+          {
             "label": "Auto — Follow, with the odd verse as a Stream",
             "value": "auto"
           },
@@ -108,7 +112,7 @@
         "order": 108,
         "text": "Camera",
         "type": "combo",
-        "value": "subtle"
+        "value": "drift"
       },
       "carry": {
         "index": 6,

@@ -149,7 +149,9 @@ html.idle #bg.drift,html.idle #anim canvas{animation-play-state:paused}
   padding:.25em .6em;border-radius:4px;background:rgba(0,0,0,.68);color:#fff;font:12px "Segoe UI",sans-serif;text-align:center;pointer-events:auto}
 #lyricCredit a{color:inherit;text-decoration:underline}
 .u .lyric-syllable:not(.sung),#ribbon .rl.cur .lyric-syllable:not(.sung){opacity:0}
-#support-vocals{position:absolute;overflow:hidden;pointer-events:none}
+#drift-world,.drift-page{position:absolute;inset:0;pointer-events:none}
+#drift-world{will-change:transform}
+.vocal-layer{position:absolute;overflow:hidden;pointer-events:none}
 .support-vocal{position:absolute;left:7%;width:86%;top:var(--voice-top);height:var(--voice-height);
   display:grid;place-items:center;overflow:hidden;color:var(--text);text-align:center;
   font-size:clamp(13px,calc(var(--rh)*var(--voice-size)),128px);line-height:.99;letter-spacing:-.025em}
@@ -176,8 +178,8 @@ html.paused #support-vocals{opacity:.32}
 <div id="fg">
 <div id="rMain" class="reg">
   <div id="tickbox" class="reg"><div id="ticker"></div></div>
-  <div id="stage"></div>
-  <div id="support-vocals"></div>
+  <div id="stage"><div id="drift-world"></div></div>
+  <div id="support-vocals" class="vocal-layer"></div>
   <div id="hud" class="reg">
   <div id="info"><img id="art" alt=""><div><div id="t"></div><div id="a"></div><div id="bar"><i></i></div></div></div>
   <div id="sync"><button data-d="0.1" title="Show this song’s lyrics earlier (saved per song)">« earlier</button><span id="nv">0.00s</span><button data-d="-0.1" title="Show this song’s lyrics later (saved per song)">later »</button><button data-d="0" title="Reset this song’s offset">↺</button><button data-r="1" title="reload lyrics, audio and clock">⟳</button><button data-h="1" title="hide lyrics for this song (click again to show)">✕</button></div>
@@ -880,7 +882,7 @@ function pickTheme(){
   const o=set.filter(t=>t!==S.lastTheme);
   return S.lastTheme=pick(o.length?o:set);
 }
-function build(words,times,lineT,lineDur,custom,syllables){
+function build(words,times,lineT,lineDur,custom,syllables,host=stage){
   const g=document.createElement('div');g.className='grp';
   const parts=custom?[{scr:S.scene,units:custom}]:compose(words),U=[],spans=[],P=[];let th=pickTheme();if(THEMES[th]&&THEMES[th].letters&&RTL.test(words.join(' ')))th='fade';const TH=THEMES[th];
   // fast lines (rap verses): squeeze every animation so it finishes well inside the line
@@ -942,7 +944,7 @@ function build(words,times,lineT,lineDur,custom,syllables){
       r.impact={x:sc.x+mid.x,y:sc.y+mid.y,at:dur*.42};
     });
   }
-  stage.appendChild(g);g.offsetWidth;
+  host.appendChild(g);g.offsetWidth;
   if(S.dive&&(S.dive.idx!==S.idx||performance.now()-S.dive.at>1500))S.dive=null;
   if(S.dive){const d=S.dive;S.dive=null;const K=d.sc.length-1,at=`at ${d.cx.toFixed(1)}px ${d.cy.toFixed(1)}px`;
     g.style.clipPath=`circle(${d.r0.toFixed(1)}px ${at})`;
@@ -987,16 +989,20 @@ function retire(c){
 function showLine(i){
   crumb('L');
   const previous=S.cur;
+  const page=beginDriftPage(i,pos());
+  const keep=page&&previous?.g.parentNode?.classList.contains('drift-page');
   if(sharedLead(S.lines[i])){
-    previous?.g.remove();
+    if(!keep)previous?.g.remove();
     if(ST.live.length)streamClear();
     if(CV.live.length)canvasClear();
     S.cur=null;S.idx=i;S.carryFrom=null;
     return;
   }
   const cleanHandoff=previous&&backingAt(pos());
-  S.carryFrom=previous&&!cleanHandoff&&!journey()&&!streamOn()?previous.U:null;
-  if(cleanHandoff)previous.g.remove();else retire(previous);
+  S.carryFrom=previous&&!page&&!cleanHandoff&&!journey()&&!streamOn()?previous.U:null;
+  if(!keep){
+    if(cleanHandoff)previous.g.remove();else retire(previous);
+  }
   S.cur=null;S.idx=i;
   let words,times,t0,syllables;
   if(i<0){ if(!S.title)return; words=S.title.split(/\s+/).filter(Boolean); times=words.map(()=>-1e9); t0=-1e9; }
@@ -1018,7 +1024,7 @@ function showLine(i){
   // a line repeated straight after itself (or mostly the same words) gets a fresh look instead of words sliding in place
   if(S.carryFrom&&i>0&&S.lines[i-1]&&S.lines[i-1].text){const k=t=>t.toLowerCase().replace(/[^\p{L}\p{N} ]/gu,'').split(/\s+/).filter(Boolean),
     a=k(S.lines[i-1].text),b=k(S.lines[i].text||'');const sh=b.filter(w=>a.includes(w)).length;if(b.length&&sh/b.length>.6)S.carryFrom=null}
-  S.cur=build(words,times,t0,i>=0&&S.lines[i+1]?S.lines[i+1].t-t0:0,null,syllables);S.carryFrom=null;
+  S.cur=build(words,times,t0,i>=0&&S.lines[i+1]?S.lines[i+1].t-t0:0,null,syllables,page?.el);S.carryFrom=null;
 }
 // instrumental break: song title + artist, calm and centred, breathing with the light
 function showBreak(t0){
@@ -1400,6 +1406,8 @@ function vocalLanes(groups,onlyOverlaps){
   function flush(){
     if(!onlyOverlaps||ends.length>1)for(const group of component){
       group.lanes=ends.length;
+      group.pageKey=component[0].line;
+      group.last=group.end===until;
       result.push(group);
     }
     component=[];ends=[];until=0;
@@ -1428,6 +1436,7 @@ function prepareSupportVocals(lines,background){
     lines,
     groups:[...lead,...backing],
     shared:new Set(lead.map(group=>group.line)),
+    pages:new Map(lead.map(group=>[group.line,group.pageKey])),
     reserve:new Set(lines.filter((line,i)=>line.text&&backing.some(group=>
       group.start<(lines[i+1]?.t??line.end??line.t+4)&&group.end>line.t))),
   };
@@ -1491,7 +1500,8 @@ function renderSupportVocals(p){
   const active=VIS.main&&plan?activeSupportVocals(plan.groups,p):[];
   const nodes=S.supportNodes??=new Map();
   for(const [group,node] of nodes){
-    if(active.includes(group))continue;
+    const parked=!group.backing&&group.last&&node.host!==layer&&node.host.isConnected&&p>=group.end;
+    if(node.host.isConnected&&(active.includes(group)||parked))continue;
     node.el.remove();
     nodes.delete(group);
   }
@@ -1500,7 +1510,8 @@ function renderSupportVocals(p){
     if(!node){
       node=supportVocalNode(group);
       nodes.set(group,node);
-      layer.append(node.el);
+      node.host=!group.backing&&drift.current?.key===group.pageKey?drift.current.voices:layer;
+      node.host.append(node.el);
     }
     if(node.size!==S.layoutSig){
       node.size=S.layoutSig;
@@ -1520,6 +1531,95 @@ function renderSupportVocals(p){
       node.hot=hot;
     }
   }
+}
+
+const drift={current:null,incoming:null,move:null,parked:[],index:-1};
+
+function driftOn(){
+  return S.camMode==='drift'&&camOn();
+}
+
+function driftPageKey(i){
+  const line=S.lines[i];
+  return line?.text?(vocalPlan()?.pages.get(line)??line):null;
+}
+
+function clearDrift(){
+  if(!drift.current&&!drift.incoming)return;
+  const world=$('drift-world');
+  world.replaceChildren();
+  world.style.transform='';
+  Object.assign(drift,{current:null,incoming:null,move:null,parked:[],index:-1});
+}
+
+function driftPoint(from,index,direction,scene){
+  const shift=[0,.18,-.13,.09][index%4];
+  return {x:from.x+direction*scene.w*1.03,y:from.y+shift*scene.h};
+}
+
+function makeDriftPage(key,point){
+  const el=document.createElement('div'),voices=document.createElement('div');
+  el.className='drift-page';
+  voices.className='vocal-layer';
+  const box=S.scene;
+  place(voices,box.x,box.y,box.w,box.h);
+  el.style.transform=`translate3d(${point.x}px,${point.y}px,0)`;
+  el.append(voices);
+  $('drift-world').append(el);
+  return {el,voices,key,point};
+}
+
+function beginDriftPage(i,p){
+  const key=driftOn()?driftPageKey(i):null;
+  const previous=drift.current;
+  if(!key){clearDrift();return null}
+  if(previous?.key===key&&i>=drift.index){
+    drift.index=i;
+    return previous;
+  }
+  if(!previous||drift.index!==i-1){
+    clearDrift();
+    drift.current=makeDriftPage(key,{x:0,y:0});
+  }else{
+    if(drift.incoming?.key!==key)planDriftMove(i,p);
+    drift.parked.push(previous);
+    drift.current=drift.incoming;
+    drift.incoming=null;
+    if(drift.parked.length>2)drift.parked.shift().el.remove();
+  }
+  drift.index=i;
+  return drift.current;
+}
+
+function planDriftMove(index,p){
+  const line=S.lines[index],previous=S.lines[index-1],next=S.lines[index+1];
+  const lead=Math.min(.30,(line.t-previous.t)*.43);
+  const tail=Math.min(.16,lead*.55,next?(next.t-line.t)*.23:.16);
+  const from=drift.current.point;
+  const direction=hashStr(S.title+'|drift')%2===0?1:-1;
+  const to=driftPoint(from,index,direction,S.scene);
+  drift.incoming=makeDriftPage(driftPageKey(index),to);
+  drift.move={from,to,start:Math.min(p,line.t-lead),end:line.t+tail};
+}
+
+function driftViewAt(move,p){
+  const fraction=Math.max(0,Math.min(1,(p-move.start)/Math.max(.001,move.end-move.start)));
+  const ease=1-(1-fraction)**3;
+  return {x:move.from.x+(move.to.x-move.from.x)*ease,y:move.from.y+(move.to.y-move.from.y)*ease};
+}
+
+function tickDrift(p){
+  if(!drift.current)return;
+  if(!drift.move&&!drift.incoming){
+    let next=drift.index+1;
+    while(driftPageKey(next)===drift.current.key)next++;
+    const line=S.lines[next],previous=S.lines[next-1];
+    if(line?.text&&previous&&p>=line.t-Math.min(.30,(line.t-previous.t)*.43))planDriftMove(next,p);
+  }
+  const move=drift.move;
+  const view=move?driftViewAt(move,p):drift.current.point;
+  $('drift-world').style.transform=`translate3d(${-view.x}px,${-view.y}px,0)`;
+  if(move&&p>=move.end)drift.move=null;
 }
 
 const keyHash=key=>hashStr(String(key)).toString(36);
@@ -1751,7 +1851,7 @@ function layout(force){
   if(S.debug)for(const m of S.mons){const e=document.createElement('div');Object.assign(e.style,{left:m.px.x+'px',top:m.px.y+'px',width:m.px.w+'px',height:m.px.h+'px'});
     e.textContent=`${m.role} · ${m.w}x${m.h} · canvas ${cw}x${ch}`;d.appendChild(e)}
   if(S.debug&&S.scene){const e=document.createElement('div');e.className='scene';Object.assign(e.style,{left:S.scene.x+'px',top:S.scene.y+'px',width:S.scene.w+'px',height:S.scene.h+'px'});e.textContent='lyrics area';d.appendChild(e)}
-  S.ribFor=null;S.idx=-99;setEcho();S.fxLine=null;
+  clearDrift();S.ribFor=null;S.idx=-99;setEcho();S.fxLine=null;
 }
 function applyRole(r){S.role=ROLE[r]||r||'main';layout()}
 // portrait: the whole song as a vertical feed, current line centred
@@ -1880,7 +1980,7 @@ const WORD_FX=[
 ];
 
 /* ---------- camera: tiktok-edit style moves (short, one at a time, zoom capped) ---------- */
-S.camMode='subtle';
+S.camMode='drift';
 const CAM={pulse:null,move:null,lastPunch:0,lastNudge:0,dropPending:false};
 const camOn=()=>S.camMode&&S.camMode!=='off'&&!S.low&&VIS.main;
 // auto: mostly the Follow canvas; an occasional verse flows as a Stream
@@ -2278,7 +2378,7 @@ function frame(now){
   const credit=$('lyricCredit');
   credit.hidden=idle||!S.lyricCredit;
   if(idle){
-    if(!S.clockMode){renderSupportVocals(NaN);S.clockMode=true;$('ticker').style.opacity=0;$('info').style.visibility='hidden'}
+    if(!S.clockMode){clearDrift();renderSupportVocals(NaN);S.clockMode=true;$('ticker').style.opacity=0;$('info').style.visibility='hidden'}
     showClock();
     const c=S.cur;if(c)for(const u of c.U)if(!u.on){u.on=true;u.el.style.transform=u.final;u.el.style.opacity=u.op;u.el.classList.add('on')}
     if(c)for(const sp of c.spans)sp.el.classList.add('on');
@@ -2290,6 +2390,7 @@ function frame(now){
   // ignore tiny backwards wobble near a line boundary (only go back on a real seek)
   if(!S.mediaClock&&i<S.idx&&S.idx>=0&&S.lines[S.idx]&&p>S.lines[S.idx].t-.8)i=S.idx;
   if(i!==S.idx){S.idx=i;if(VIS.main){try{showLine(i)}catch(e){S.lineErr=(S.lineErr||0)+1;softReset('line error')}}if(VIS.ribbon)ribSet(i);if(VIS.echo)echoNext(i)}
+  tickDrift(p);
   renderSupportVocals(p);
   if(VIS.ribbon)ribTick(p);
   const c=S.cur;if(!c)return;
@@ -2314,6 +2415,7 @@ $('sync').addEventListener('click',e=>{const b=e.target.closest('button');if(!b)
 
 /* ---------- self-healing: once a second, check that lyrics, audio, mood and the clock are alive, and repair what isn't ---------- */
 function softReset(why){
+  clearDrift();
   try{streamClear()}catch(e){}try{canvasClear()}catch(e){}
   try{const st=$('stage');if(st)st.querySelectorAll('.grp').forEach(g=>g.remove())}catch(e){}
   S.cur=null;S.idx=-99;S.heals=(S.heals||0)+1;S.lastHeal=why;
@@ -2363,7 +2465,7 @@ function setTrack(title,artist,album){
     else{S.lines=P.lines;S.src=P.src;renderLyricsCredit(P.credit);S.idx=-99;status(S.src)}}
   S.title=title||'';S.artist=artist||'';S.album=album||'';
   if(!changed)return;
-  S.mediaClock=null;S.basePos=0;S.baseT=performance.now();
+  clearDrift();S.mediaClock=null;S.basePos=0;S.baseT=performance.now();
   $('t').textContent=S.title;$('a').textContent=S.artist;
   // background title ticker: only as many copies as needed to loop seamlessly (it used to be a ~70,000px wide layer)
   {const tk=$('ticker'),one=S.title+' — ';tk.textContent=one;const w=Math.max(1,tk.scrollWidth),box=tk.parentElement.getBoundingClientRect().width||innerWidth;
@@ -2388,7 +2490,7 @@ window.wallpaperPropertyListener={applyUserProperties(p){
   try{if(p.layout){S.layout=p.layout.value;S.idx=-99}}catch(e){}
   try{if(p.chaos)S.chaos=Math.max(0,Math.min(1,(+p.chaos.value||0)/100));}catch(e){}
   try{if(p.carry)S.carry=p.carry.value;}catch(e){}
-  try{if(p.camera)S.camMode=p.camera.value;}catch(e){}
+  try{if(p.camera&&S.camMode!==p.camera.value){S.camMode=p.camera.value;softReset('camera changed')}}catch(e){}
   try{if(p.camamount)S.camAmt=isFinite(+p.camamount.value)?+p.camamount.value:S.camAmt;}catch(e){}
   try{if(p.preset&&p.preset.value!=='custom'){const P={
       minimal:{theme:'smooth',layout:'flow',chaos:0,react:.3,carry:true,bg:'solid'},
