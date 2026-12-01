@@ -9,7 +9,7 @@
 html,body{width:100%;height:100%;overflow:hidden;background:#08080b;color:var(--text)}
 html.inv,html.inv body{background:#f7f7f4}
 /* invert everything except the album covers, so covers keep their real colours on transparent displays */
-html.inv #bg,html.inv #anim,html.inv #shade,html.inv #flash,html.inv #tickbox,html.inv #stage,html.inv #support-vocals,html.inv #info>div,html.inv #sync,html.inv #status,
+html.inv #bg,html.inv #anim,html.inv #shade,html.inv #flash,html.inv #tickbox,html.inv #stage,html.inv #info>div,html.inv #sync,html.inv #status,
 html.inv #rRib,html.inv #etxt,html.inv #clk,html.inv #dbg{filter:invert(1) hue-rotate(180deg)}
 html.inv #light{filter:invert(1) hue-rotate(180deg);mix-blend-mode:multiply}
 
@@ -148,33 +148,6 @@ html.idle #bg.drift,html.idle #anim canvas{animation-play-state:paused}
 #lyricCredit{position:absolute;z-index:15;bottom:2vh;left:50%;transform:translateX(-50%);max-width:90vw;
   padding:.25em .6em;border-radius:4px;background:rgba(0,0,0,.68);color:#fff;font:12px "Segoe UI",sans-serif;text-align:center;pointer-events:auto}
 #lyricCredit a{color:inherit;text-decoration:underline}
-.u .lyric-syllable:not(.sung),#ribbon .rl.cur .lyric-syllable:not(.sung){opacity:0}
-#drift-world,.drift-page,.drift-ink{position:absolute;inset:0;pointer-events:none}
-#drift-world{will-change:transform}
-.drift-ink{transition:translate .34s cubic-bezier(.22,1,.36,1)}
-.drift-ink [data-drift-decoration]{filter:opacity(.38)}
-.drift-receding [data-drift-decoration]{visibility:hidden}
-.drift-receding .ws.hot{text-shadow:none}
-.vocal-layer{position:absolute;overflow:hidden;pointer-events:none}
-.support-vocal{position:absolute;left:7%;width:86%;top:var(--voice-top);height:var(--voice-height);
-  display:grid;place-items:center;overflow:hidden;color:var(--text);text-align:center;
-  font-size:clamp(13px,calc(var(--rh)*var(--voice-size)),128px);line-height:.99;letter-spacing:-.025em}
-.support-backing{left:12%;width:76%}
-.support-text{width:100%;text-wrap:balance;overflow-wrap:anywhere;transform:scale(var(--voice-fit,1))}
-.support-word{display:inline-block;max-width:100%;transition:opacity .09s ease-out}
-.support-word:not(.sung),.support-vocal .lyric-syllable:not(.sung){opacity:0}
-.support-backing .support-word.sung{animation:voice-enter .26s cubic-bezier(.15,.82,.22,1) both}
-.voice-rise{--voice-motion:translateY(.28em) scale(.93)}
-.voice-swing{--voice-motion:translateX(-.2em) rotate(-8deg) scale(.92)}
-.voice-pop{--voice-motion:translateY(.08em) scale(.74)}
-.support-backing .hot{text-shadow:0 0 .16em color-mix(in srgb,var(--accent) 56%,transparent)}
-@keyframes voice-enter{
-  0%{opacity:.22;transform:var(--voice-motion)}
-  68%{opacity:1;transform:scale(1.055)}
-  100%{opacity:1;transform:none}
-}
-@media(prefers-reduced-motion:reduce){.support-backing .support-word.sung{animation:none}}
-html.paused #support-vocals{opacity:.32}
 </style>
 </head>
 <body>
@@ -182,8 +155,7 @@ html.paused #support-vocals{opacity:.32}
 <div id="fg">
 <div id="rMain" class="reg">
   <div id="tickbox" class="reg"><div id="ticker"></div></div>
-  <div id="stage"><div id="drift-world"></div></div>
-  <div id="support-vocals" class="vocal-layer"></div>
+  <div id="stage"></div>
   <div id="hud" class="reg">
   <div id="info"><img id="art" alt=""><div><div id="t"></div><div id="a"></div><div id="bar"><i></i></div></div></div>
   <div id="sync"><button data-d="0.1" title="Show this song’s lyrics earlier (saved per song)">« earlier</button><span id="nv">0.00s</span><button data-d="-0.1" title="Show this song’s lyrics later (saved per song)">later »</button><button data-d="0" title="Reset this song’s offset">↺</button><button data-r="1" title="reload lyrics, audio and clock">⟳</button><button data-h="1" title="hide lyrics for this song (click again to show)">✕</button></div>
@@ -723,7 +695,7 @@ function composeOne(words){
 
 // run a composition inside one screen's box (compositions use W,H as their canvas)
 function inScreen(scr,fn){const w=W,h=H;W=scr.w;H=scr.h;try{return fn()}finally{W=w;H=h}}
-function compose(words){const R0=reserveBackingArea(streamOn()&&S.idx>=0?S.scene:(S.region||S.scene));return[{scr:R0,units:inScreen(R0,()=>{const us=(streamOn()&&S.idx>=0?compStream(words):declutter(composeOne(words),words));
+function compose(words){const R0=streamOn()&&S.idx>=0?S.scene:(S.region||S.scene);return[{scr:R0,units:inScreen(R0,()=>{const us=(streamOn()&&S.idx>=0?compStream(words):declutter(composeOne(words),words));
   if(RTL.test(words.join(' ')))for(const u of us){u.x=W-u.x;if(u.from)u.from.x=W-u.from.x;if(u.r)u.r=-u.r}
   S.followZ=0;
   if(camEff()==='follow'&&camOn()&&words.length>=4&&!(S.lineCtx&&S.lineCtx.dur&&S.lineCtx.dur<2)&&camPick(words)){
@@ -886,7 +858,7 @@ function pickTheme(){
   const o=set.filter(t=>t!==S.lastTheme);
   return S.lastTheme=pick(o.length?o:set);
 }
-function build(words,times,lineT,lineDur,custom,syllables,host=stage){
+function build(words,times,lineT,lineDur,custom){
   const g=document.createElement('div');g.className='grp';
   const parts=custom?[{scr:S.scene,units:custom}]:compose(words),U=[],spans=[],P=[];let th=pickTheme();if(THEMES[th]&&THEMES[th].letters&&RTL.test(words.join(' ')))th='fade';const TH=THEMES[th];
   // fast lines (rap verses): squeeze every animation so it finishes well inside the line
@@ -900,8 +872,8 @@ function build(words,times,lineT,lineDur,custom,syllables,host=stage){
     if(S.ghost)part.units.forEach(u=>{u.mods='ghost';u.op=u.deco?u.op*.6:.45});
     for(const u of part.units){
       const el=document.createElement('div');el.className='u '+u.font+' '+(u.mods||'');el.style.fontSize=u.fs+'px';
-      if(u.deco){el.dataset.driftDecoration='';if((u.mods||'').includes('mirror')){const sp=document.createElement('span');sp.style.cssText='display:inline-block;transform:scaleY(-1);-webkit-mask-image:linear-gradient(to top,#000,transparent 85%)';sp.textContent=u.text;el.appendChild(sp)}else el.textContent=u.text}
-      else{if(RTL.test(words.join(' ')))el.dir='rtl';u.ids.forEach((id,j)=>{const sp=document.createElement('span');sp.className='ws';const parts=fillTimedWord(sp,words[id],syllables?.[id]);el.appendChild(sp);if(j<u.ids.length-1)el.appendChild(document.createTextNode(CJK.test(words[id])?'':' '));spans.push({el:sp,t:times[id],w:words[id],i:id,next:times[id+1]??null,syllables:parts})})}
+      if(u.deco){if((u.mods||'').includes('mirror')){const sp=document.createElement('span');sp.style.cssText='display:inline-block;transform:scaleY(-1);-webkit-mask-image:linear-gradient(to top,#000,transparent 85%)';sp.textContent=u.text;el.appendChild(sp)}else el.textContent=u.text}
+      else{if(RTL.test(words.join(' ')))el.dir='rtl';u.ids.forEach((id,j)=>{const sp=document.createElement('span');sp.className='ws';sp.textContent=words[id];el.appendChild(sp);if(j<u.ids.length-1)el.appendChild(document.createTextNode(CJK.test(words[id])?'':' '));spans.push({el:sp,t:times[id],w:words[id],i:id,next:times[id+1]??null})})}
       const fr=inScreen(sc,()=>TH.in(u,U.length));el.classList.add('t-'+th);
       if(fast<1){el.style.transitionDuration=(.7*fast).toFixed(2)+'s';el.style.transitionDelay='0s';el.style.animationDuration=(.45*fast).toFixed(2)+'s'}
       else if(fast>1.02)el.style.transitionDuration=(.9*fast).toFixed(2)+'s';
@@ -909,20 +881,9 @@ function build(words,times,lineT,lineDur,custom,syllables,host=stage){
       el.style.transform=pre+T(fr.x,fr.y,fr.r,fr.s)+post;el.style.opacity=0;
       // reveal masks (wipe/rise/split/iris) would clip the glow into a hard box once finished -> drop the mask after the reveal
       if(th==='wipe'||th==='rise'||th==='split'||th==='iris')el.addEventListener('transitionend',ev=>{if(ev.propertyName==='clip-path'&&el.classList.contains('on'))el.style.clipPath='none'});
-      if(TH.letters&&!u.deco){
-        let li=0;
-        for(const word of el.querySelectorAll('.ws')){
-          const parts=word.querySelectorAll('.lyric-syllable');
-          for(const part of parts.length?parts:[word]){
-            const text=part.textContent;
-            part.textContent='';
-            for(const ch of text){
-              const letter=document.createElement('span');letter.className='l';letter.textContent=ch;
-              letter.style.setProperty('--i',li++%14);part.appendChild(letter);
-            }
-          }
-        }
-      }
+      if(TH.letters&&!u.deco){let li=0;for(const sp of el.querySelectorAll('.ws')){const txt=sp.textContent,trail=/\s$/.test(txt);sp.textContent='';
+        for(const ch of txt.trimEnd()){const l=document.createElement('span');l.className='l';l.textContent=ch;l.style.setProperty('--i',li++%14);sp.appendChild(l)}
+        if(trail)sp.appendChild(document.createTextNode(' '))}}
       cam.appendChild(el);
       const key=u.deco?null:u.ids.map(i=>words[i]).join(' ').toLowerCase().replace(/[^\p{L}\p{N}' ]/gu,'');
       const rec={el,t:u.deco?lineT:Math.min(...u.ids.map(i=>times[i])),final:pre+T(u.x,u.y,u.r||0,1)+postF,from:el.style.transform,op:u.op??1,on:false,key,deco:!!u.deco,theta:u.theta,geo:{x:u.x,y:u.y,r:u.r||0,fs:u.fs}};
@@ -948,7 +909,7 @@ function build(words,times,lineT,lineDur,custom,syllables,host=stage){
       r.impact={x:sc.x+mid.x,y:sc.y+mid.y,at:dur*.42};
     });
   }
-  host.appendChild(g);g.offsetWidth;
+  stage.appendChild(g);g.offsetWidth;
   if(S.dive&&(S.dive.idx!==S.idx||performance.now()-S.dive.at>1500))S.dive=null;
   if(S.dive){const d=S.dive;S.dive=null;const K=d.sc.length-1,at=`at ${d.cx.toFixed(1)}px ${d.cy.toFixed(1)}px`;
     g.style.clipPath=`circle(${d.r0.toFixed(1)}px ${at})`;
@@ -992,24 +953,8 @@ function retire(c){
 }
 function showLine(i){
   crumb('L');
-  const previous=S.cur;
-  const page=beginDriftPage(i,pos());
-  const keep=page&&previous?.g.parentNode?.classList.contains('drift-ink');
-  if(sharedLead(S.lines[i])){
-    if(!keep)previous?.g.remove();
-    if(ST.live.length)streamClear();
-    if(CV.live.length)canvasClear();
-    if(page&&!page.bounds)registerDriftArtwork(page);
-    S.cur=null;S.idx=i;S.carryFrom=null;
-    return;
-  }
-  const cleanHandoff=previous&&backingAt(pos());
-  S.carryFrom=previous&&!page&&!cleanHandoff&&!journey()&&!streamOn()?previous.U:null;
-  if(!keep){
-    if(cleanHandoff)previous.g.remove();else retire(previous);
-  }
-  S.cur=null;S.idx=i;
-  let words,times,t0,syllables;
+  S.carryFrom=S.cur&&!journey()&&!streamOn()?S.cur.U:null;retire(S.cur);S.cur=null;S.idx=i;
+  let words,times,t0;
   if(i<0){ if(!S.title)return; words=S.title.split(/\s+/).filter(Boolean); times=words.map(()=>-1e9); t0=-1e9; }
   else{
     const L=S.lines[i],next=S.lines[i+1];t0=L.t;
@@ -1022,14 +967,15 @@ function showLine(i){
     if(S.choreo&&L.sec){const k0=S.sec&&(S.sec.type+S.sec.num),k1=L.sec.type+L.sec.num;if(k0!==k1)sectionChange(L.sec);else S.sec=L.sec;S.region=regionRect()}
     else{S.sec=null;S.region=null}
     words=tokenize(L.text);
-    ({times,syllables}=timingForLine(L,words,next));
+    times=(L.wt&&L.wt.length===words.length)?L.wt:wordTimes(words,t0,next?next.t:t0+5);
   }
   if(i<0){S.lineCtx={first:true,k:0};S.region=null;S.sec=null}
   S.carryFrom=S.carryFrom||null;
   // a line repeated straight after itself (or mostly the same words) gets a fresh look instead of words sliding in place
   if(S.carryFrom&&i>0&&S.lines[i-1]&&S.lines[i-1].text){const k=t=>t.toLowerCase().replace(/[^\p{L}\p{N} ]/gu,'').split(/\s+/).filter(Boolean),
     a=k(S.lines[i-1].text),b=k(S.lines[i].text||'');const sh=b.filter(w=>a.includes(w)).length;if(b.length&&sh/b.length>.6)S.carryFrom=null}
-  S.cur=build(words,times,t0,i>=0&&S.lines[i+1]?S.lines[i+1].t-t0:0,null,syllables,page?.ink);registerDriftArtwork(page,S.cur);S.carryFrom=null;
+  S.cur=build(words,times,t0,i>=0&&S.lines[i+1]?S.lines[i+1].t-t0:0);S.carryFrom=null;
+  if(i>=0&&S.lineCtx.adlib)addAdlib(S.cur,S.lineCtx.adlib,t0);
 }
 // instrumental break: song title + artist, calm and centred, breathing with the light
 function showBreak(t0){
@@ -1040,6 +986,23 @@ function showBreak(t0){
     return us});
   const th0=S.theme;S.theme='fade';S.cur=build(words,words.map(()=>-1e9),t0,0,units);S.theme=th0;S.cur.noHot=true;S.cur.isBreak=true;
 }
+// ad-libs: small lowercase side note in a free corner of the scene
+function addAdlib(c,text,t0){
+  if(!c||!c.P[0])return;const sc=S.scene,cam=c.P[0].cam,el=document.createElement('div');
+  const fs=Math.max(14,Math.min(sc.h*.035,sc.w*.5/Math.max(4,text.length)*1.6));
+  el.className='u adlib on';el.textContent='('+text+')';el.style.fontSize=fs+'px';
+  // pick the corner farthest from the main words
+  // corner farthest from every word; skip the bottom-left one when the track card lives there
+  const pts=c.U.filter(u=>!u.el.classList.contains('ghost')).map(u=>u.geo),hud=S.showInfo&&S.hud;
+  const corners=[[.93,.1],[.07,.1],[.93,.9],[.07,.9]].filter(([cx,cy])=>!(hud&&cx<.5&&cy>.5&&Math.abs(S.hud.x+S.hud.w*.05-(sc.x+cx*sc.w))<sc.w*.3&&Math.abs(S.hud.y+S.hud.h*.9-(sc.y+cy*sc.h))<sc.h*.3));
+  let best=corners[0],bd=-1;for(const [cx,cy] of corners){const d=Math.min(...pts.map(g=>Math.hypot(g.x-cx*sc.w,(g.y-cy*sc.h)*1.6)),1e9);if(d>bd){bd=d;best=[cx,cy]}}
+  const x=best[0]*sc.w,y=best[1]*sc.h;
+  el.style.transform=T(x,y,0,1);el.style.transformOrigin=x>sc.w/2?'100% 50%':'0 50%';
+  el.style.translate=x>sc.w/2?'-50% 0':'50% 0';el.style.opacity=0;el.style.transition='opacity .6s .3s';cam.appendChild(el);
+  requestAnimationFrame(()=>el.style.opacity=.55);
+  return el;
+}
+
 /* ---------- mood: song metadata + live energy ---------- */
 S.moodOn=true;S.lfmKey='';S.mood={intensity:.5,dark:.5,bpm:0,tags:[],src:'none'};S.moodNow=.5;
 const TAGW={ // [intensity, darkness] nudges per tag
@@ -1177,15 +1140,37 @@ function showClock(){
 }
 
 /* ---------- lyrics ---------- */
+const CREDIT=/^(作词|作曲|编曲|制作|监制|混音|母带|和声|吉他|贝斯|鼓|录音|弦乐|出品|发行|producer|produced by|composer|composed by|lyricist|lyrics by|lyrics|written by|arrange|arranged by|mix|mixed by|master|كلمات|ألحان|الحان|توزيع|غناء|مكساج|ماستر|מילים|לחן|עיבוד)[^:：]{0,14}[:：]/i;
 function prepLines(lines){
-  const out=lines.map(line=>({...line}));
+  const out=[];
+  const src=[];for(const L0 of lines){const pv=src[src.length-1];
+    if(pv&&L0.text&&pv.text&&!pv.inst&&L0.t-pv.t<.35){pv.text=pv.text+' '+L0.text;pv.wt=(pv.wt&&L0.wt)?pv.wt.concat(L0.wt):null;continue}
+    src.push({...L0})}
+  lines=src;
+  for(const L0 of lines){
+    let L={...L0};
+    // ad-libs: "(text)" -> side note
+    const ad=[...(L.text||'').matchAll(/\(([^)]+)\)/g)].map(m=>m[1].trim()).filter(Boolean);
+    if(ad.length){const rest=L.text.replace(/\s*\([^)]*\)\s*/g,' ').trim();
+      if(rest){L.text=rest;L.adlib=ad.join(' · ');if(L.wt)L.wt=null}else{L.text=ad.join(' ');L.adlibOnly=true}}
+    // very long lines -> two beats
+    const w=tokenize(L.text||'');
+    if(w.length>14){const h=Math.ceil(w.length/2),n=lines[lines.indexOf(L0)+1],end=n?n.t:L.t+6;
+      const tMid=L.wt&&L.wt.length===w.length?L.wt[h]:L.t+(end-L.t)*(w.slice(0,h).join(' ').length/Math.max(1,w.join(' ').length));
+      out.push({...L,text:w.slice(0,h).join(CJK.test(L.text)?'':' '),wt:L.wt&&L.wt.length===w.length?L.wt.slice(0,h):null});
+      out.push({...L,t:tMid,text:w.slice(h).join(CJK.test(L.text)?'':' '),wt:L.wt&&L.wt.length===w.length?L.wt.slice(h):null,adlib:null});continue}
+    out.push(L);
+  }
   // chorus = a line that appears more than once
   const key=t=>(t||'').toLowerCase().replace(/[^\p{L}\p{N} ]/gu,'').trim(),cnt={};
   for(const L of out)if(L.text)cnt[key(L.text)]=(cnt[key(L.text)]||0)+1;
   for(const L of out)L.chorus=!!(L.text&&cnt[key(L.text)]>1&&tokenize(L.text).length>=2);
   {const seen={};for(const L of out)if(L.text){const k=key(L.text);L.rep=seen[k]||0;seen[k]=L.rep+1}}
   markSections(out);
-  return out;
+  // long instrumental gaps -> a designed break instead of a stale line
+  const fin=[];
+  out.forEach((L,i)=>{fin.push(L);const n=out[i+1];if(L.text&&n&&n.t-L.t>9){const said=Math.min(6,tokenize(L.text).length*.45+2.5);fin.push({t:L.t+said,text:'',inst:true})}});
+  return fin;
 }
 // split the song into blocks (gaps / breaks) and label them: verse, pre-chorus, chorus, bridge
 function markSections(lines){
@@ -1222,49 +1207,41 @@ const BRIDGE_URL='http://127.0.0.1:38473';
 const BRIDGE_TOKEN='49d8142e4021fa1d62fcb011bb1637fe913d04ea10e4dfa8';
 const CREDIT_LABELS={spicy_lyrics:'Spicy Lyrics',apple_music:'Apple Music',spotify:'Spotify'};
 
-function timingForLine(line,words,next){
+function spicyWordTimes(line,next){
+  if(!line.cues?.length)return null;
+  const words=tokenize(line.text);
   const end=Math.min(line.end??Infinity,next?.t??line.t+5);
   const estimated=wordTimes(words,line.t,end);
-  const syllables=[];
-  if(!line.cues?.length)return {times:estimated,syllables};
-  // The helper measures offsets without whitespace, just like the layouts.
   let offset=0,cue=0;
-  const times=words.map((word,i)=>{
+  return words.map((word,i)=>{
     while(cue+1<line.cues.length&&line.cues[cue+1][0]<=offset)cue++;
     const [start,firstTime]=line.cues[cue];
-    const hasStart=start<=offset&&Number.isFinite(firstTime);
-    const cuts=[];
-    let time=hasStart?firstTime:estimated[i];
-    for(let j=cue;j<line.cues.length&&line.cues[j][0]<offset+word.length;j++){
-      const [position,t]=line.cues[j];
-      if(position<=offset||!Number.isFinite(t))continue;
-      if(!hasStart&&!cuts.length)time=Math.min(time,t);
-      if(t>(cuts.at(-1)?.t??time))cuts.push({at:position-offset,t});
-    }
-    if(cuts.length){
-      const starts=[{at:0,t:time},...cuts];
-      syllables[i]=starts.map(({at,t},j)=>({text:word.slice(at,starts[j+1]?.at),t}));
-    }
+    const time=start<=offset&&Number.isFinite(firstTime)?firstTime:estimated[i];
     offset+=word.length;
     return time;
   });
-  return {times,syllables};
 }
 
-function fillTimedWord(el,word,parts){
-  if(!parts){el.textContent=word;return}
-  return parts.map(({text,t})=>{
-    const part=document.createElement('span');
-    part.className='lyric-syllable';
-    part.textContent=text;
-    el.appendChild(part);
-    return {el:part,t};
-  });
+function prepareSpicyLines(input){
+  // Use the original wallpaper's break, chorus and line-splitting rules.
+  const lines=input.filter(line=>line.text&&!CREDIT.test(line.text));
+  return prepLines(lines.map((line,i)=>({
+    t:line.t,text:line.text,wt:spicyWordTimes(line,lines[i+1]),
+  }))).sort((a,b)=>a.t-b.t);
 }
 
-function revealSyllables(word,p){
-  if(word.syllables)for(const part of word.syllables){
-    part.el.classList.toggle('sung',p>=part.t);
+function updateSpicyAdlibs(p,line){
+  const active=line&&!S.hidden?(S.spicyAdlibs||[]).filter(note=>note.t<=p&&p<note.end):[];
+  const text=[...new Set(active.map(note=>note.text))].join(' · ');
+  const current=S.spicyAdlib;
+  if(current?.text===text&&current.line===line)return;
+  current?.el.remove();
+  S.spicyAdlib=null;
+  if(!text)return;
+  const el=addAdlib(line,text,p);
+  if(el){
+    el.style.transition='opacity .18s ease-out';
+    S.spicyAdlib={line,text,el};
   }
 }
 
@@ -1405,338 +1382,6 @@ function startWindowsMediaFallback(applyPlayback,applyTimeline){
   setTimeout(poll,500);
 }
 
-function vocalLanes(groups,onlyOverlaps){
-  const result=[];
-  let component=[],ends=[],until=0;
-  function flush(){
-    if(!onlyOverlaps||ends.length>1)for(const group of component){
-      group.lanes=ends.length;
-      group.pageKey=component[0].line;
-      group.pageEnd=until;
-      group.last=group.end===until;
-      result.push(group);
-    }
-    component=[];ends=[];until=0;
-  }
-  for(const group of groups.sort((a,b)=>a.start-b.start)){
-    if(group.start>=until)flush();
-    const available=ends.findIndex(end=>end<=group.start);
-    const lane=available<0?ends.length:available;
-    ends[lane]=group.end;
-    group.lane=lane;
-    component.push(group);
-    until=Math.max(until,group.end);
-  }
-  flush();
-  return result;
-}
-
-function prepareSupportVocals(lines,background){
-  const lead=vocalLanes(lines.flatMap((line,i)=>{
-    const next=lines[i+1];
-    const end=line.end??next?.t??line.t+4;
-    return line.text&&end>line.t?[{start:line.t,end,line,next,backing:false}]:[];
-  }),true);
-  const backing=vocalLanes(background.map(line=>({start:line.t,end:line.end,line,backing:true})),false);
-  return {
-    lines,
-    groups:[...lead,...backing],
-    shared:new Set(lead.map(group=>group.line)),
-    pages:new Map(lead.map(group=>[group.line,group.pageKey])),
-    leadGroups:new Map(lead.map(group=>[group.line,group])),
-    reserve:new Set(lines.filter((line,i)=>line.text&&backing.some(group=>
-      group.start<(lines[i+1]?.t??line.end??line.t+4)&&group.end>line.t))),
-  };
-}
-
-function vocalPlan(){
-  return !S.ghost&&S.supportVocals?.lines===S.lines?S.supportVocals:null;
-}
-
-function sharedLead(line){
-  return !!vocalPlan()?.shared.has(line);
-}
-
-function reserveBackingArea(rect){
-  if(!vocalPlan()?.reserve.has(S.lines[S.idx]))return rect;
-  const bottom=S.scene.y+S.scene.h*.75;
-  const h=bottom-rect.y;
-  return h>=rect.h*.48?{...rect,h:Math.min(rect.h,h)}:{...S.scene,h:S.scene.h*.75};
-}
-
-function activeSupportVocals(groups,p){
-  return groups.filter(group=>p>=group.start&&p<group.end);
-}
-
-function backingAt(p){
-  return vocalPlan()?.groups.some(group=>group.backing&&group.start<=p&&p<group.end);
-}
-
-function supportVocalNode(group){
-  const el=document.createElement('div');
-  el.className='support-vocal '+(group.backing?'support-backing':'support-lead');
-  const text=document.createElement('div');
-  text.className='support-text';
-  text.dir='auto';
-  el.append(text);
-  const start=group.backing ? .765 : .105;
-  const height=(group.backing ? .15 : .64)/group.lanes;
-  el.style.setProperty('--voice-top',(start+height*group.lane)*100+'%');
-  el.style.setProperty('--voice-height',height*100+'%');
-  el.style.setProperty('--voice-size',String(Math.min(group.backing ? .067 : .112,height*.45)));
-  const words=tokenize(group.line.text);
-  const {times,syllables}=timingForLine(group.line,words,group.next);
-  const seed=hashStr(group.line.text)>>>0;
-  const fonts=['f-cond','f-black','f-impact','f-serif'];
-  const spans=words.map((word,i)=>{
-    if(i&&!CJK.test(words[i-1]))text.append(' ');
-    const span=document.createElement('span');
-    const style=(seed+i)%6;
-    span.className='support-word '+fonts[(seed+i*3)%fonts.length]+(style===0?' outline':style<=2?' acc':'');
-    if(group.backing)span.classList.add(['voice-rise','voice-swing','voice-pop'][(seed+i)%3]);
-    const parts=fillTimedWord(span,word,syllables[i]);
-    text.append(span);
-    return {el:span,t:times[i],syllables:parts};
-  });
-  return {el,text,spans,size:null};
-}
-
-function renderSupportVocals(p){
-  const layer=$('support-vocals');
-  const plan=vocalPlan();
-  const active=VIS.main&&plan?activeSupportVocals(plan.groups,p):[];
-  const nodes=S.supportNodes??=new Map();
-  for(const [group,node] of nodes){
-    const parked=!group.backing&&group.last&&node.host!==layer&&node.host.isConnected&&p>=group.end;
-    if(node.host.isConnected&&(active.includes(group)||parked))continue;
-    node.el.remove();
-    nodes.delete(group);
-  }
-  for(const group of active){
-    let node=nodes.get(group);
-    if(!node){
-      node=supportVocalNode(group);
-      nodes.set(group,node);
-      node.host=!group.backing&&drift.current?.key===group.pageKey?drift.current.voices:layer;
-      node.host.append(node.el);
-    }
-    if(node.size!==S.layoutSig){
-      node.size=S.layoutSig;
-      const factor=Math.min(1,(node.el.clientHeight*.92)/Math.max(node.text.scrollHeight,1));
-      node.text.style.setProperty('--voice-fit',String(factor));
-    }
-    let hot=null;
-    for(const word of node.spans){
-      const sung=p>=word.t;
-      word.el.classList.toggle('sung',sung);
-      revealSyllables(word,p);
-      if(group.backing&&sung&&(!hot||word.t>=hot.t))hot=word;
-    }
-    if(node.hot!==hot){
-      node.hot?.el.classList.remove('hot');
-      hot?.el.classList.add('hot');
-      node.hot=hot;
-    }
-  }
-}
-
-const drift={current:null,incoming:null,move:null,previous:null,index:-1,direction:null};
-const DRIFT_DIRECTIONS=[[.59,0],[.48,.36],[0,.49],[-.48,.36],[-.59,0],[-.48,-.36],[0,-.49],[.48,-.36]];
-
-function driftOn(){
-  return S.camMode==='drift'&&camOn();
-}
-
-function driftPageKey(i){
-  const line=S.lines[i];
-  return line?.text?(vocalPlan()?.pages.get(line)??line):null;
-}
-
-function clearDrift(){
-  if(!drift.current&&!drift.incoming)return;
-  const world=$('drift-world');
-  world.replaceChildren();
-  world.style.transform='';
-  Object.assign(drift,{current:null,incoming:null,move:null,previous:null,index:-1,direction:null});
-}
-
-function driftHeading(){
-  return (hashStr(S.title+'|heading')>>>8)%DRIFT_DIRECTIONS.length;
-}
-
-function driftDirection(text,index,last){
-  const axis=driftHeading(),forward=DRIFT_DIRECTIONS[axis];
-  const offsets=[0,1,-1,2,-2];
-  const first=(hashStr(S.title+'|'+text+'|'+index)>>>8)%offsets.length;
-  for(let i=0;i<offsets.length;i++){
-    const bend=offsets[(first+i)%offsets.length];
-    const candidate=DRIFT_DIRECTIONS[(axis+bend+DRIFT_DIRECTIONS.length)%DRIFT_DIRECTIONS.length];
-    const x=candidate[0]*.68+forward[0]*.32,y=candidate[1]*.68+forward[1]*.32;
-    if(!last||((x!==last[0]||y!==last[1])&&x*last[0]+y*last[1]>0))return [x,y];
-  }
-  return forward;
-}
-
-function driftPageView(page,p){
-  if(!page.glide)return page.point;
-  const {start,end,x,y}=page.glide;
-  const progress=smoothDrift((p-start)/(end-start))-.5;
-  return {x:page.point.x+progress*x,y:page.point.y+progress*y};
-}
-
-function makeDriftPage(key,point,index,direction=DRIFT_DIRECTIONS[driftHeading()]){
-  const el=document.createElement('div'),ink=document.createElement('div'),voices=document.createElement('div');
-  const box=S.scene;
-  el.className='drift-page';
-  ink.className='drift-ink';
-  voices.className='vocal-layer';
-  place(voices,box.x,box.y,box.w,box.h);
-  ink.style.transformOrigin=`${box.x+box.w/2}px ${box.y+box.h/2}px`;
-  el.style.transform=`translate3d(${point.x}px,${point.y}px,0)`;
-  ink.append(voices);
-  el.append(ink);
-  $('drift-world').append(el);
-  const group=vocalPlan()?.leadGroups.get(S.lines[index]);
-  // Lane reuse must not change the path. Glide once through the whole overlap.
-  const start=group?.pageKey.t,end=group?.pageEnd,span=end-start;
-  const amount=Math.min(.12,span*.033)/Math.hypot(...direction);
-  const glide=span>0?{start,end,x:direction[0]*box.w*amount,y:direction[1]*box.h*amount}:null;
-  return {el,ink,voices,key,point,glide};
-}
-
-function beginDriftPage(i,p){
-  const key=driftOn()?driftPageKey(i):null;
-  const previous=drift.current;
-  if(!key){clearDrift();return null}
-  if(previous?.key===key&&i>=drift.index){
-    drift.index=i;
-    return previous;
-  }
-  if(!previous||drift.index!==i-1){
-    clearDrift();
-    drift.current=makeDriftPage(key,{x:0,y:0},i);
-  }else{
-    if(drift.incoming?.key!==key)planDriftMove(i,p);
-    drift.previous?.el.remove();
-    drift.previous=previous;
-    previous.fadeStart=drift.move.end;
-    previous.fadeEnd=Math.min(previous.fadeStart+.53,S.lines[i+1]?.t??Infinity);
-    drift.current=drift.incoming;
-    drift.incoming=null;
-  }
-  drift.index=i;
-  return drift.current;
-}
-
-function driftLeadTime(index){
-  return Math.min(.44,Math.max(0,S.lines[index].t-S.lines[index-1].t)*.46);
-}
-
-function planDriftMove(index,p){
-  const line=S.lines[index],next=S.lines[index+1];
-  const lead=driftLeadTime(index);
-  const tail=Math.min(.20,lead*.43,next?Math.max(0,next.t-line.t)*.34:.20);
-  const leaving=drift.current;
-  leaving.ink.classList.add('drift-receding');
-  const from=drift.move&&p<drift.move.end?driftViewAt(drift.move,p):null;
-  const direction=driftDirection(line.text,index,drift.direction);
-  drift.direction=direction;
-  const point={x:leaving.point.x+direction[0]*S.scene.w,y:leaving.point.y+direction[1]*S.scene.h};
-  drift.incoming=makeDriftPage(driftPageKey(index),point,index,direction);
-  drift.move={from,entering:drift.incoming,start:Math.min(p,line.t-lead),onset:line.t,end:line.t+tail,leaving};
-}
-
-function smoothDrift(value){
-  const t=Math.max(0,Math.min(1,value));
-  return t*t*t*(10+t*(-15+6*t));
-}
-
-function driftProgress(move,p){
-  return smoothDrift((p-move.start)/Math.max(.001,move.end-move.start));
-}
-
-function driftViewAt(move,p){
-  const ease=driftProgress(move,p);
-  const from=move.from??driftPageView(move.leaving,p),to=driftPageView(move.entering,p);
-  return {x:from.x+(to.x-from.x)*ease,y:from.y+(to.y-from.y)*ease};
-}
-
-function driftLook(page,move,p){
-  // Reach the original Follow opacity by the time the new line starts.
-  const progress=move?driftProgress(move,p):1;
-  const incoming=move?Math.max(0,Math.min(1,(p-move.start)/Math.max(.001,move.onset-move.start))):1;
-  const fade=page.fadeEnd===undefined||p<page.fadeStart?1:
-    Math.max(0,1-(p-page.fadeStart)/Math.max(.001,page.fadeEnd-page.fadeStart));
-  page.ink.style.scale=String(1-.38*progress);
-  page.ink.style.opacity=String((1-.78*incoming)*fade);
-}
-
-function registerDriftArtwork(page,composition){
-  if(!page)return;
-  const screen=S.scene;
-  let bounds={x0:screen.x+screen.w*.13,x1:screen.x+screen.w*.87,y0:screen.y+screen.h*.14,y1:screen.y+screen.h*.73};
-  if(composition){
-    const rects=composition.P.flatMap(({cam,scr})=>composition.U.flatMap(unit=>{
-      if(unit.deco||!unit.geo||unit.el.parentNode!==cam)return [];
-      const {x,y,r}=unit.geo,angle=r*Math.PI/180,cos=Math.abs(Math.cos(angle)),sin=Math.abs(Math.sin(angle));
-      const w=unit.el.offsetWidth/2,h=unit.el.offsetHeight/2;
-      const hw=w*cos+h*sin,hh=w*sin+h*cos;
-      return [{x0:scr.x+x-hw,x1:scr.x+x+hw,y0:scr.y+y-hh,y1:scr.y+y+hh}];
-    }));
-    if(rects.length)bounds={
-      x0:Math.min(...rects.map(rect=>rect.x0)),
-      x1:Math.max(...rects.map(rect=>rect.x1)),
-      y0:Math.min(...rects.map(rect=>rect.y0)),
-      y1:Math.max(...rects.map(rect=>rect.y1)),
-    };
-  }
-  page.bounds=bounds;
-  const last=drift.previous;
-  if(!last?.bounds)return;
-  const shift=driftClearance(last,page,screen);
-  last.cluttered=!shift;
-  if(shift)last.ink.style.translate=`${shift.x}px ${shift.y}px`;
-}
-
-function driftClearance(old,current,screen){
-  const rx=screen.x+screen.w/2,ry=screen.y+screen.h/2;
-  const dx=old.point.x-current.point.x,dy=old.point.y-current.point.y;
-  const a=old.bounds,b=current.bounds,pad=Math.min(screen.w,screen.h)*.025;
-  const x0=rx+(a.x0-rx)*.62+dx,x1=rx+(a.x1-rx)*.62+dx;
-  const y0=ry+(a.y0-ry)*.62+dy,y1=ry+(a.y1-ry)*.62+dy;
-  if(x1+pad<=b.x0||x0-pad>=b.x1||y1+pad<=b.y0||y0-pad>=b.y1)return {x:0,y:0};
-  const x=dx<0?b.x0-x1-pad:b.x1-x0+pad;
-  const y=dy<0?b.y0-y1-pad:b.y1-y0+pad;
-  const visibleX=Math.min(x1+x,screen.x+screen.w)-Math.max(x0+x,screen.x);
-  const visibleY=Math.min(y1+y,screen.y+screen.h)-Math.max(y0+y,screen.y);
-  if(visibleX>screen.w*.055&&(visibleY<screen.h*.055||Math.abs(x)/screen.w<Math.abs(y)/screen.h))return {x,y:0};
-  if(visibleY>screen.h*.055)return {x:0,y};
-  return null;
-}
-
-function tickDrift(p){
-  if(!drift.current)return;
-  const movingBetween=drift.move?.leaving&&p<drift.move.end;
-  if(!movingBetween&&!drift.incoming){
-    let next=drift.index+1;
-    while(driftPageKey(next)===drift.current.key)next++;
-    const line=S.lines[next];
-    if(line?.text&&p>=line.t-driftLeadTime(next))planDriftMove(next,p);
-  }
-  const move=drift.move;
-  const view=move?driftViewAt(move,p):driftPageView(drift.current,p);
-  $('drift-world').style.transform=`translate3d(${-view.x}px,${-view.y}px,0)`;
-  const previous=drift.previous;
-  if(previous){
-    if(previous.cluttered||p>=previous.fadeEnd){
-      previous.el.remove();
-      drift.previous=null;
-    }else driftLook(previous,move?.leaving===previous?move:null,p);
-  }
-  if(move?.leaving===drift.current)driftLook(drift.current,move,p);
-  if(move&&p>=move.end)drift.move=null;
-}
-
 const keyHash=key=>hashStr(String(key)).toString(36);
 const HID={set:null,load(){if(this.set)return;try{this.set=new Set(JSON.parse(localStorage.getItem('kl:hide')||'[]'))}catch(e){this.set=new Set()}},
   has(key){this.load();return this.set.has(keyHash(key))},
@@ -1747,7 +1392,7 @@ function toggleHide(){if(!S.title)return;const key=S.artist+'|'+S.title,on=HID.t
   if(on){S.hidden=true;renderLyricsCredit(null);S.reqId++;S.lines=[];S.idx=-99;S.noneAt=0;softReset('hidden');status('lyrics hidden');updHide()}else{S.hidden=false;updHide();fetchLyrics()}}
 async function fetchLyrics(){
   const id=++S.reqId,key=S.artist+'|'+S.title;
-  S.lines=[];S.idx=-99;S.src='';S.lyDur=0;S.noneAt=0;S.provLog='';
+  S.lines=[];S.spicyAdlibs=[];S.idx=-99;S.src='';S.lyDur=0;S.noneAt=0;S.provLog='';
   renderLyricsCredit(null);resetSync(key);
   S.hidden=HID.has(key);updHide();
   if(S.hidden){status('lyrics hidden');return}
@@ -1774,10 +1419,10 @@ async function fetchLyrics(){
       if(S.cache.size>=40)S.cache.delete(S.cache.keys().next().value);
       S.cache.set(cacheKey,{at:Date.now(),data});
     }
-    const precision=(data.lines.some(line=>line.cues?.length)||data.background?.some(line=>line.cues?.length))?'syllable sync':'line sync';
+    S.lines=prepareSpicyLines(data.lines);
+    S.spicyAdlibs=data.background||[];
+    const precision=S.lines.some(line=>line.wt?.length)?'word sync':'line sync';
     S.src=(CREDIT_LABELS[data.credit.source]||'unknown source')+' · '+precision;
-    S.lines=prepLines(data.lines);
-    S.supportVocals=prepareSupportVocals(S.lines,data.background||[]);
     S.lyDur=data.duration||0;
     S.idx=-99;
     renderLyricsCredit(data.credit);
@@ -1955,7 +1600,7 @@ function layout(force){
     VIS[k]=!!rect[k];
     if(rect[k])place(R[k],rect[k].x,rect[k].y,rect[k].w,rect[k].h);else R[k].style.display='none';
   }
-  if(rect.main){W=S.scene.w;H=S.scene.h;place($('hud'),S.hud.x,S.hud.y,S.hud.w,S.hud.h);place($('tickbox'),S.scene.x,S.scene.y,S.scene.w,S.scene.h);place($('support-vocals'),S.scene.x,S.scene.y,S.scene.w,S.scene.h)}
+  if(rect.main){W=S.scene.w;H=S.scene.h;place($('hud'),S.hud.x,S.hud.y,S.hud.w,S.hud.h);place($('tickbox'),S.scene.x,S.scene.y,S.scene.w,S.scene.h)}
   S.lastScreen=null;
   if(rect.ribbon){RW=rect.ribbon.w;RH=rect.ribbon.h}
   if(rect.echo){EW=rect.echo.w;EH=rect.echo.h}
@@ -1966,7 +1611,7 @@ function layout(force){
   if(S.debug)for(const m of S.mons){const e=document.createElement('div');Object.assign(e.style,{left:m.px.x+'px',top:m.px.y+'px',width:m.px.w+'px',height:m.px.h+'px'});
     e.textContent=`${m.role} · ${m.w}x${m.h} · canvas ${cw}x${ch}`;d.appendChild(e)}
   if(S.debug&&S.scene){const e=document.createElement('div');e.className='scene';Object.assign(e.style,{left:S.scene.x+'px',top:S.scene.y+'px',width:S.scene.w+'px',height:S.scene.h+'px'});e.textContent='lyrics area';d.appendChild(e)}
-  clearDrift();S.ribFor=null;S.idx=-99;setEcho();S.fxLine=null;
+  S.ribFor=null;S.idx=-99;setEcho();S.fxLine=null;
 }
 function applyRole(r){S.role=ROLE[r]||r||'main';layout()}
 // portrait: the whole song as a vertical feed, current line centred
@@ -1974,12 +1619,12 @@ function buildRibbon(){
   const rib=$('rib');rib.innerHTML='';S.ribFor=S.lines;S.ribW=RW;S.ribH=RH;
   const src=S.lines.length?S.lines:[{t:-1e9,text:S.title||''}],gap=RH*.022,els=[];let y=0;
   src.forEach((L,k)=>{
-    const words=tokenize(L.text||'♪');
+    const words=(L.text||'♪').split(/\s+/).filter(Boolean);
     const font=L.text?pick(['f-cond','f-cond','f-black','f-impact','f-serif']):'f-mono';
     const m=measure(words.join(' '),font),fs=Math.min(100*RW*.86/m.w,RH*.075),h=m.h*fs/100;
     const el=document.createElement('div');el.className='rl fut '+font;el.style.fontSize=fs+'px';el.style.top=y+'px';
-    const {times,syllables}=timingForLine(L,words,src[k+1]);
-    const spans=words.map((w,j)=>{if(j)el.appendChild(document.createTextNode(' '));const sp=document.createElement('span');sp.className='ws';const parts=fillTimedWord(sp,w,syllables[j]);el.appendChild(sp);return{el:sp,t:times[j],syllables:parts}});   // the space sits between the words (a trailing space inside an inline-block word is dropped)
+    const nx=src[k+1],times=(L.wt&&L.wt.length===words.length)?L.wt:wordTimes(words,L.t,nx?nx.t:L.t+5);
+    const spans=words.map((w,j)=>{if(j)el.appendChild(document.createTextNode(' '));const sp=document.createElement('span');sp.className='ws';sp.textContent=w;el.appendChild(sp);return{el:sp,t:times[j]}});   // the space sits between the words (a trailing space inside an inline-block word is dropped)
     rib.appendChild(el);els.push({el,font,y:y+h/2,spans});y+=h+gap;
   });
   S.rib={els,hot:null};
@@ -1993,7 +1638,7 @@ function ribSet(i){
 }
 function ribTick(p){
   const Rb=S.rib;if(!Rb||S.idx<0)return;const L=Rb.els[S.idx];if(!L)return;let hot=null;
-  for(const sp of L.spans){const on=p>=sp.t;sp.el.classList.toggle('on',on);revealSyllables(sp,p);if(on)hot=sp}
+  for(const sp of L.spans){const on=p>=sp.t;sp.el.classList.toggle('on',on);if(on)hot=sp}
   if(hot!==Rb.hot){Rb.hot&&Rb.hot.el.classList.remove('hot');hot&&hot.el.classList.add('hot');Rb.hot=hot}
 }
 // top screen: big now-playing card + next-line preview
@@ -2095,7 +1740,7 @@ const WORD_FX=[
 ];
 
 /* ---------- camera: tiktok-edit style moves (short, one at a time, zoom capped) ---------- */
-S.camMode='drift';
+S.camMode='auto';
 const CAM={pulse:null,move:null,lastPunch:0,lastNudge:0,dropPending:false};
 const camOn=()=>S.camMode&&S.camMode!=='off'&&!S.low&&VIS.main;
 // auto: mostly the Follow canvas; an occasional verse flows as a Stream
@@ -2493,20 +2138,19 @@ function frame(now){
   const credit=$('lyricCredit');
   credit.hidden=idle||!S.lyricCredit;
   if(idle){
-    if(!S.clockMode){clearDrift();renderSupportVocals(NaN);S.clockMode=true;$('ticker').style.opacity=0;$('info').style.visibility='hidden'}
+    if(!S.clockMode){updateSpicyAdlibs(NaN,null);S.clockMode=true;$('ticker').style.opacity=0;$('info').style.visibility='hidden'}
     showClock();
     const c=S.cur;if(c)for(const u of c.U)if(!u.on){u.on=true;u.el.style.transform=u.final;u.el.style.opacity=u.op;u.el.classList.add('on')}
     if(c)for(const sp of c.spans)sp.el.classList.add('on');
     return;
   }
   if(S.clockMode){S.clockMode=false;S.clockKey='';retire(S.cur);S.cur=null;S.idx=-99;$('ticker').style.opacity='';$('info').style.visibility=''}
-  const p=pos();let i=-1;
-  for(let k=0;k<S.lines.length;k++){if(S.lines[k].t<=p)i=k;else break}
+  const p=pos(),lead=.5;let i=-1;   // lines start their entrance early so the words LAND when they are sung
+  for(let k=0;k<S.lines.length;k++){if(S.lines[k].t<=p+((k===0||(S.lines[k-1]&&S.lines[k].t-S.lines[k-1].t>lead*2.5))?lead:0))i=k;else break}
   // ignore tiny backwards wobble near a line boundary (only go back on a real seek)
   if(!S.mediaClock&&i<S.idx&&S.idx>=0&&S.lines[S.idx]&&p>S.lines[S.idx].t-.8)i=S.idx;
   if(i!==S.idx){S.idx=i;if(VIS.main){try{showLine(i)}catch(e){S.lineErr=(S.lineErr||0)+1;softReset('line error')}}if(VIS.ribbon)ribSet(i);if(VIS.echo)echoNext(i)}
-  tickDrift(p);
-  renderSupportVocals(p);
+  updateSpicyAdlibs(p,S.cur);
   if(VIS.ribbon)ribTick(p);
   const c=S.cur;if(!c)return;
   const kickNow=S.moodOn&&now-AU.lastKick<40;
@@ -2519,9 +2163,9 @@ function frame(now){
       continue}
     u.el.style.transform=on?u.final:u.from;u.el.style.opacity=on?u.op:0;u.el.classList.toggle('on',on)}}
   if(c.follow&&c.revealAt&&p>=c.revealAt)camReveal(c);
-  let hot=null;for(const s of c.spans){const on=p>=s.t,vis=on;
+  let hot=null;for(const s of c.spans){const on=p>=s.t,vis=p+.12>=s.t;
     if(on&&!s.fired&&!c.noHot){s.fired=true;wordFx(s,p);if(c.follow)camFollowWord(c,s);else if(c.path)pathWord(c,s);else if(S.camMode==='tiktok'||S.camMode==='subtle')camWord(s)}
-    s.el.classList.toggle('on',vis);revealSyllables(s,p);if(on&&(!hot||s.t>=hot.t))hot=s}
+    s.el.classList.toggle('on',vis);if(on&&(!hot||s.t>=hot.t))hot=s}
   if(hot!==c.hot){c.hot&&c.hot.el.classList.remove('hot');hot&&hot.el.classList.add('hot');c.hot=hot}
 }
 requestAnimationFrame(frame);
@@ -2530,7 +2174,6 @@ $('sync').addEventListener('click',e=>{const b=e.target.closest('button');if(!b)
 
 /* ---------- self-healing: once a second, check that lyrics, audio, mood and the clock are alive, and repair what isn't ---------- */
 function softReset(why){
-  clearDrift();
   try{streamClear()}catch(e){}try{canvasClear()}catch(e){}
   try{const st=$('stage');if(st)st.querySelectorAll('.grp').forEach(g=>g.remove())}catch(e){}
   S.cur=null;S.idx=-99;S.heals=(S.heals||0)+1;S.lastHeal=why;
@@ -2555,7 +2198,7 @@ function heal(now){
   if(S.playing&&S.audioT&&now-S.audioT<1500&&now-(AU.soundT2||S.audioT)>20000&&!S.silentHint&&S.title){S.silentHint=true;flash('no sound reaching the wallpaper — check the output device')}
   // lyrics: a line that should be on screen but isn't (lost, removed, or a build error) is rebuilt
   if(VIS.main&&S.playing&&S.lines.length&&S.idx>=0){const L=S.lines[S.idx],ok=S.cur&&S.cur.g&&S.cur.g.isConnected;
-    if(L&&L.text&&!sharedLead(L)&&!ok){if(!S.missT)S.missT=now;else if(now-S.missT>1500){S.missT=0;softReset('line missing')}}else S.missT=0}else S.missT=0;
+    if(L&&L.text&&!ok){if(!S.missT)S.missT=now;else if(now-S.missT>1500){S.missT=0;softReset('line missing')}}else S.missT=0}else S.missT=0;
   // lyrics: none found (or the network failed) -> try again after 20 s and 60 s
   if(S.title&&!S.lines.length&&S.noneAt&&(S.lyrRetry||0)<2&&now-S.noneAt>(S.lyrRetry?60000:20000)){S.lyrRetry=(S.lyrRetry||0)+1;S.noneAt=0;fetchLyrics()}
   // too many errors in a short time: start the stage clean
@@ -2580,7 +2223,7 @@ function setTrack(title,artist,album){
     else{S.lines=P.lines;S.src=P.src;renderLyricsCredit(P.credit);S.idx=-99;status(S.src)}}
   S.title=title||'';S.artist=artist||'';S.album=album||'';
   if(!changed)return;
-  clearDrift();S.mediaClock=null;S.basePos=0;S.baseT=performance.now();
+  S.mediaClock=null;S.basePos=0;S.baseT=performance.now();
   $('t').textContent=S.title;$('a').textContent=S.artist;
   // background title ticker: only as many copies as needed to loop seamlessly (it used to be a ~70,000px wide layer)
   {const tk=$('ticker'),one=S.title+' — ';tk.textContent=one;const w=Math.max(1,tk.scrollWidth),box=tk.parentElement.getBoundingClientRect().width||innerWidth;
@@ -2605,7 +2248,7 @@ window.wallpaperPropertyListener={applyUserProperties(p){
   try{if(p.layout){S.layout=p.layout.value;S.idx=-99}}catch(e){}
   try{if(p.chaos)S.chaos=Math.max(0,Math.min(1,(+p.chaos.value||0)/100));}catch(e){}
   try{if(p.carry)S.carry=p.carry.value;}catch(e){}
-  try{if(p.camera&&S.camMode!==p.camera.value){S.camMode=p.camera.value;softReset('camera changed')}}catch(e){}
+  try{if(p.camera)S.camMode=p.camera.value==='drift'?'auto':p.camera.value;}catch(e){}
   try{if(p.camamount)S.camAmt=isFinite(+p.camamount.value)?+p.camamount.value:S.camAmt;}catch(e){}
   try{if(p.preset&&p.preset.value!=='custom'){const P={
       minimal:{theme:'smooth',layout:'flow',chaos:0,react:.3,carry:true,bg:'solid'},

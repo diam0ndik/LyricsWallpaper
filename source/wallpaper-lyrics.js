@@ -2,49 +2,41 @@ const BRIDGE_URL='http://127.0.0.1:38473';
 const BRIDGE_TOKEN='__BRIDGE_TOKEN__';
 const CREDIT_LABELS={spicy_lyrics:'Spicy Lyrics',apple_music:'Apple Music',spotify:'Spotify'};
 
-function timingForLine(line,words,next){
+function spicyWordTimes(line,next){
+  if(!line.cues?.length)return null;
+  const words=tokenize(line.text);
   const end=Math.min(line.end??Infinity,next?.t??line.t+5);
   const estimated=wordTimes(words,line.t,end);
-  const syllables=[];
-  if(!line.cues?.length)return {times:estimated,syllables};
-  // The helper measures offsets without whitespace, just like the layouts.
   let offset=0,cue=0;
-  const times=words.map((word,i)=>{
+  return words.map((word,i)=>{
     while(cue+1<line.cues.length&&line.cues[cue+1][0]<=offset)cue++;
     const [start,firstTime]=line.cues[cue];
-    const hasStart=start<=offset&&Number.isFinite(firstTime);
-    const cuts=[];
-    let time=hasStart?firstTime:estimated[i];
-    for(let j=cue;j<line.cues.length&&line.cues[j][0]<offset+word.length;j++){
-      const [position,t]=line.cues[j];
-      if(position<=offset||!Number.isFinite(t))continue;
-      if(!hasStart&&!cuts.length)time=Math.min(time,t);
-      if(t>(cuts.at(-1)?.t??time))cuts.push({at:position-offset,t});
-    }
-    if(cuts.length){
-      const starts=[{at:0,t:time},...cuts];
-      syllables[i]=starts.map(({at,t},j)=>({text:word.slice(at,starts[j+1]?.at),t}));
-    }
+    const time=start<=offset&&Number.isFinite(firstTime)?firstTime:estimated[i];
     offset+=word.length;
     return time;
   });
-  return {times,syllables};
 }
 
-function fillTimedWord(el,word,parts){
-  if(!parts){el.textContent=word;return}
-  return parts.map(({text,t})=>{
-    const part=document.createElement('span');
-    part.className='lyric-syllable';
-    part.textContent=text;
-    el.appendChild(part);
-    return {el:part,t};
-  });
+function prepareSpicyLines(input){
+  // Use the original wallpaper's break, chorus and line-splitting rules.
+  const lines=input.filter(line=>line.text&&!CREDIT.test(line.text));
+  return prepLines(lines.map((line,i)=>({
+    t:line.t,text:line.text,wt:spicyWordTimes(line,lines[i+1]),
+  }))).sort((a,b)=>a.t-b.t);
 }
 
-function revealSyllables(word,p){
-  if(word.syllables)for(const part of word.syllables){
-    part.el.classList.toggle('sung',p>=part.t);
+function updateSpicyAdlibs(p,line){
+  const active=line&&!S.hidden?(S.spicyAdlibs||[]).filter(note=>note.t<=p&&p<note.end):[];
+  const text=[...new Set(active.map(note=>note.text))].join(' · ');
+  const current=S.spicyAdlib;
+  if(current?.text===text&&current.line===line)return;
+  current?.el.remove();
+  S.spicyAdlib=null;
+  if(!text)return;
+  const el=addAdlib(line,text,p);
+  if(el){
+    el.style.transition='opacity .18s ease-out';
+    S.spicyAdlib={line,text,el};
   }
 }
 

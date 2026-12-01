@@ -1,6 +1,6 @@
 async function fetchLyrics(){
   const id=++S.reqId,key=S.artist+'|'+S.title;
-  S.lines=[];S.idx=-99;S.src='';S.lyDur=0;S.noneAt=0;S.provLog='';
+  S.lines=[];S.spicyAdlibs=[];S.idx=-99;S.src='';S.lyDur=0;S.noneAt=0;S.provLog='';
   renderLyricsCredit(null);resetSync(key);
   S.hidden=HID.has(key);updHide();
   if(S.hidden){status('lyrics hidden');return}
@@ -27,10 +27,10 @@ async function fetchLyrics(){
       if(S.cache.size>=40)S.cache.delete(S.cache.keys().next().value);
       S.cache.set(cacheKey,{at:Date.now(),data});
     }
-    const precision=(data.lines.some(line=>line.cues?.length)||data.background?.some(line=>line.cues?.length))?'syllable sync':'line sync';
+    S.lines=prepareSpicyLines(data.lines);
+    S.spicyAdlibs=data.background||[];
+    const precision=S.lines.some(line=>line.wt?.length)?'word sync':'line sync';
     S.src=(CREDIT_LABELS[data.credit.source]||'unknown source')+' · '+precision;
-    S.lines=prepLines(data.lines);
-    S.supportVocals=prepareSupportVocals(S.lines,data.background||[]);
     S.lyDur=data.duration||0;
     S.idx=-99;
     renderLyricsCredit(data.credit);
