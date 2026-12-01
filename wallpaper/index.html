@@ -9,7 +9,7 @@
 html,body{width:100%;height:100%;overflow:hidden;background:#08080b;color:var(--text)}
 html.inv,html.inv body{background:#f7f7f4}
 /* invert everything except the album covers, so covers keep their real colours on transparent displays */
-html.inv #bg,html.inv #anim,html.inv #shade,html.inv #flash,html.inv #tickbox,html.inv #stage,html.inv #info>div,html.inv #sync,html.inv #status,
+html.inv #bg,html.inv #anim,html.inv #shade,html.inv #flash,html.inv #tickbox,html.inv #stage,html.inv #support-vocals,html.inv #info>div,html.inv #sync,html.inv #status,
 html.inv #rRib,html.inv #etxt,html.inv #clk,html.inv #dbg{filter:invert(1) hue-rotate(180deg)}
 html.inv #light{filter:invert(1) hue-rotate(180deg);mix-blend-mode:multiply}
 
@@ -149,15 +149,25 @@ html.idle #bg.drift,html.idle #anim canvas{animation-play-state:paused}
   padding:.25em .6em;border-radius:4px;background:rgba(0,0,0,.68);color:#fff;font:12px "Segoe UI",sans-serif;text-align:center;pointer-events:auto}
 #lyricCredit a{color:inherit;text-decoration:underline}
 .u .lyric-syllable:not(.sung),#ribbon .rl.cur .lyric-syllable:not(.sung){opacity:0}
-#support-vocals{position:absolute;inset:0;overflow:hidden;pointer-events:none}
-.support-vocal{position:absolute;left:var(--voice-x);top:var(--voice-y);width:64%;
-  transform:translate(-50%,-50%) rotate(var(--voice-tilt));color:var(--text);
-  font-size:clamp(23px,min(calc(var(--rh)*.084),calc(var(--rw)*.064)),118px);line-height:.96;
-  letter-spacing:-.025em;text-align:center;opacity:var(--voice-opacity,.19);overflow-wrap:anywhere;
-  animation:voice-in .3s ease-out}
-.support-tail{--voice-opacity:.24}
-@keyframes voice-in{from{opacity:0}to{opacity:var(--voice-opacity,.19)}}
-.support-vocal>span:not(.sung),.support-vocal .lyric-syllable:not(.sung){opacity:0}
+#support-vocals{position:absolute;overflow:hidden;pointer-events:none}
+.support-vocal{position:absolute;left:7%;width:86%;top:var(--voice-top);height:var(--voice-height);
+  display:grid;place-items:center;overflow:hidden;color:var(--text);text-align:center;
+  font-size:clamp(13px,calc(var(--rh)*var(--voice-size)),128px);line-height:.99;letter-spacing:-.025em}
+.support-backing{left:12%;width:76%}
+.support-text{width:100%;text-wrap:balance;overflow-wrap:anywhere;transform:scale(var(--voice-fit,1))}
+.support-word{display:inline-block;max-width:100%;transition:opacity .09s ease-out}
+.support-word:not(.sung),.support-vocal .lyric-syllable:not(.sung){opacity:0}
+.support-backing .support-word.sung{animation:voice-enter .26s cubic-bezier(.15,.82,.22,1) both}
+.voice-rise{--voice-motion:translateY(.28em) scale(.93)}
+.voice-swing{--voice-motion:translateX(-.2em) rotate(-8deg) scale(.92)}
+.voice-pop{--voice-motion:translateY(.08em) scale(.74)}
+.support-backing .hot{text-shadow:0 0 .16em color-mix(in srgb,var(--accent) 56%,transparent)}
+@keyframes voice-enter{
+  0%{opacity:.22;transform:var(--voice-motion)}
+  68%{opacity:1;transform:scale(1.055)}
+  100%{opacity:1;transform:none}
+}
+@media(prefers-reduced-motion:reduce){.support-backing .support-word.sung{animation:none}}
 html.paused #support-vocals{opacity:.32}
 </style>
 </head>
@@ -166,8 +176,8 @@ html.paused #support-vocals{opacity:.32}
 <div id="fg">
 <div id="rMain" class="reg">
   <div id="tickbox" class="reg"><div id="ticker"></div></div>
-  <div id="support-vocals" aria-hidden="true"></div>
   <div id="stage"></div>
+  <div id="support-vocals"></div>
   <div id="hud" class="reg">
   <div id="info"><img id="art" alt=""><div><div id="t"></div><div id="a"></div><div id="bar"><i></i></div></div></div>
   <div id="sync"><button data-d="0.1" title="Show this song’s lyrics earlier (saved per song)">« earlier</button><span id="nv">0.00s</span><button data-d="-0.1" title="Show this song’s lyrics later (saved per song)">later »</button><button data-d="0" title="Reset this song’s offset">↺</button><button data-r="1" title="reload lyrics, audio and clock">⟳</button><button data-h="1" title="hide lyrics for this song (click again to show)">✕</button></div>
@@ -707,7 +717,7 @@ function composeOne(words){
 
 // run a composition inside one screen's box (compositions use W,H as their canvas)
 function inScreen(scr,fn){const w=W,h=H;W=scr.w;H=scr.h;try{return fn()}finally{W=w;H=h}}
-function compose(words){const R0=streamOn()&&S.idx>=0?S.scene:(S.region||S.scene);return[{scr:R0,units:inScreen(R0,()=>{const us=(streamOn()&&S.idx>=0?compStream(words):declutter(composeOne(words),words));
+function compose(words){const R0=reserveBackingArea(streamOn()&&S.idx>=0?S.scene:(S.region||S.scene));return[{scr:R0,units:inScreen(R0,()=>{const us=(streamOn()&&S.idx>=0?compStream(words):declutter(composeOne(words),words));
   if(RTL.test(words.join(' ')))for(const u of us){u.x=W-u.x;if(u.from)u.from.x=W-u.from.x;if(u.r)u.r=-u.r}
   S.followZ=0;
   if(camEff()==='follow'&&camOn()&&words.length>=4&&!(S.lineCtx&&S.lineCtx.dur&&S.lineCtx.dur<2)&&camPick(words)){
@@ -977,9 +987,16 @@ function retire(c){
 function showLine(i){
   crumb('L');
   const previous=S.cur;
-  const overlap=previous?.lyric&&previous.lyric!==S.lines[i]&&previous.lyric.end>pos();
-  S.carryFrom=!overlap&&previous&&!journey()&&!streamOn()?previous.U:null;
-  if(overlap)previous.g.remove();else retire(previous);
+  if(sharedLead(S.lines[i])){
+    previous?.g.remove();
+    if(ST.live.length)streamClear();
+    if(CV.live.length)canvasClear();
+    S.cur=null;S.idx=i;S.carryFrom=null;
+    return;
+  }
+  const cleanHandoff=previous&&backingAt(pos());
+  S.carryFrom=previous&&!cleanHandoff&&!journey()&&!streamOn()?previous.U:null;
+  if(cleanHandoff)previous.g.remove();else retire(previous);
   S.cur=null;S.idx=i;
   let words,times,t0,syllables;
   if(i<0){ if(!S.title)return; words=S.title.split(/\s+/).filter(Boolean); times=words.map(()=>-1e9); t0=-1e9; }
@@ -1001,7 +1018,7 @@ function showLine(i){
   // a line repeated straight after itself (or mostly the same words) gets a fresh look instead of words sliding in place
   if(S.carryFrom&&i>0&&S.lines[i-1]&&S.lines[i-1].text){const k=t=>t.toLowerCase().replace(/[^\p{L}\p{N} ]/gu,'').split(/\s+/).filter(Boolean),
     a=k(S.lines[i-1].text),b=k(S.lines[i].text||'');const sh=b.filter(w=>a.includes(w)).length;if(b.length&&sh/b.length>.6)S.carryFrom=null}
-  S.cur=build(words,times,t0,i>=0&&S.lines[i+1]?S.lines[i+1].t-t0:0,null,syllables);S.cur.lyric=S.lines[i];S.carryFrom=null;
+  S.cur=build(words,times,t0,i>=0&&S.lines[i+1]?S.lines[i+1].t-t0:0,null,syllables);S.carryFrom=null;
 }
 // instrumental break: song title + artist, calm and centred, breathing with the light
 function showBreak(t0){
@@ -1377,45 +1394,101 @@ function startWindowsMediaFallback(applyPlayback,applyTimeline){
   setTimeout(poll,500);
 }
 
-function prepareSupportVocals(lines, background){
-  const groups=background.map(line=>({start:line.t,end:line.end,line,tail:false}));
-  lines.forEach((line,i)=>{
+function vocalLanes(groups,onlyOverlaps){
+  const result=[];
+  let component=[],ends=[],until=0;
+  function flush(){
+    if(!onlyOverlaps||ends.length>1)for(const group of component){
+      group.lanes=ends.length;
+      result.push(group);
+    }
+    component=[];ends=[];until=0;
+  }
+  for(const group of groups.sort((a,b)=>a.start-b.start)){
+    if(group.start>=until)flush();
+    const available=ends.findIndex(end=>end<=group.start);
+    const lane=available<0?ends.length:available;
+    ends[lane]=group.end;
+    group.lane=lane;
+    component.push(group);
+    until=Math.max(until,group.end);
+  }
+  flush();
+  return result;
+}
+
+function prepareSupportVocals(lines,background){
+  const lead=vocalLanes(lines.flatMap((line,i)=>{
     const next=lines[i+1];
-    if(line.text&&next&&line.end>next.t)groups.push({start:next.t,end:line.end,line,next,tail:true});
-  });
-  return groups.sort((a,b)=>a.start-b.start);
+    const end=line.end??next?.t??line.t+4;
+    return line.text&&end>line.t?[{start:line.t,end,line,next,backing:false}]:[];
+  }),true);
+  const backing=vocalLanes(background.map(line=>({start:line.t,end:line.end,line,backing:true})),false);
+  return {
+    lines,
+    groups:[...lead,...backing],
+    shared:new Set(lead.map(group=>group.line)),
+    reserve:new Set(lines.filter((line,i)=>line.text&&backing.some(group=>
+      group.start<(lines[i+1]?.t??line.end??line.t+4)&&group.end>line.t))),
+  };
+}
+
+function vocalPlan(){
+  return !S.ghost&&S.supportVocals?.lines===S.lines?S.supportVocals:null;
+}
+
+function sharedLead(line){
+  return !!vocalPlan()?.shared.has(line);
+}
+
+function reserveBackingArea(rect){
+  if(!vocalPlan()?.reserve.has(S.lines[S.idx]))return rect;
+  const bottom=S.scene.y+S.scene.h*.75;
+  const h=bottom-rect.y;
+  return h>=rect.h*.48?{...rect,h:Math.min(rect.h,h)}:{...S.scene,h:S.scene.h*.75};
 }
 
 function activeSupportVocals(groups,p){
   return groups.filter(group=>p>=group.start&&p<group.end);
 }
 
+function backingAt(p){
+  return vocalPlan()?.groups.some(group=>group.backing&&group.start<=p&&p<group.end);
+}
+
 function supportVocalNode(group){
   const el=document.createElement('div');
-  el.className=group.tail?'support-vocal support-tail':'support-vocal';
-  el.dir='auto';
+  el.className='support-vocal '+(group.backing?'support-backing':'support-lead');
+  const text=document.createElement('div');
+  text.className='support-text';
+  text.dir='auto';
+  el.append(text);
+  const start=group.backing ? .765 : .105;
+  const height=(group.backing ? .15 : .64)/group.lanes;
+  el.style.setProperty('--voice-top',(start+height*group.lane)*100+'%');
+  el.style.setProperty('--voice-height',height*100+'%');
+  el.style.setProperty('--voice-size',String(Math.min(group.backing ? .067 : .112,height*.45)));
   const words=tokenize(group.line.text);
   const {times,syllables}=timingForLine(group.line,words,group.next);
-  const seed=hashStr(group.line.text+'|'+group.start)>>>0;
+  const seed=hashStr(group.line.text)>>>0;
   const fonts=['f-cond','f-black','f-impact','f-serif'];
-  el.style.setProperty('--voice-x',(32+seed%37)+'%');
-  el.style.setProperty('--voice-y',([16,25,72,83][seed%4])+'%');
-  el.style.setProperty('--voice-tilt',(seed%17-8)+'deg');
   const spans=words.map((word,i)=>{
-    if(i&&!CJK.test(words[i-1]))el.append(' ');
+    if(i&&!CJK.test(words[i-1]))text.append(' ');
     const span=document.createElement('span');
-    span.className=fonts[(seed+i*3)%fonts.length]+((seed+i)%3?' ghost':(seed+i)%2?' acc':'');
+    const style=(seed+i)%6;
+    span.className='support-word '+fonts[(seed+i*3)%fonts.length]+(style===0?' outline':style<=2?' acc':'');
+    if(group.backing)span.classList.add(['voice-rise','voice-swing','voice-pop'][(seed+i)%3]);
     const parts=fillTimedWord(span,word,syllables[i]);
-    el.append(span);
+    text.append(span);
     return {el:span,t:times[i],syllables:parts};
   });
-  return {el,spans};
+  return {el,text,spans,size:null};
 }
 
 function renderSupportVocals(p){
   const layer=$('support-vocals');
-  const plan=S.supportVocals;
-  const active=VIS.main&&plan?.lines===S.lines?activeSupportVocals(plan.groups,p):[];
+  const plan=vocalPlan();
+  const active=VIS.main&&plan?activeSupportVocals(plan.groups,p):[];
   const nodes=S.supportNodes??=new Map();
   for(const [group,node] of nodes){
     if(active.includes(group))continue;
@@ -1427,15 +1500,26 @@ function renderSupportVocals(p){
     if(!node){
       node=supportVocalNode(group);
       nodes.set(group,node);
+      layer.append(node.el);
     }
+    if(node.size!==S.layoutSig){
+      node.size=S.layoutSig;
+      const factor=Math.min(1,(node.el.clientHeight*.92)/Math.max(node.text.scrollHeight,1));
+      node.text.style.setProperty('--voice-fit',String(factor));
+    }
+    let hot=null;
     for(const word of node.spans){
-      word.el.classList.toggle('sung',p>=word.t);
+      const sung=p>=word.t;
+      word.el.classList.toggle('sung',sung);
       revealSyllables(word,p);
+      if(group.backing&&sung&&(!hot||word.t>=hot.t))hot=word;
+    }
+    if(node.hot!==hot){
+      node.hot?.el.classList.remove('hot');
+      hot?.el.classList.add('hot');
+      node.hot=hot;
     }
   }
-  const ordered=active.map(group=>nodes.get(group).el);
-  const same=ordered.length===layer.children.length&&ordered.every((el,i)=>el===layer.children[i]);
-  if(!same)layer.replaceChildren(...ordered);
 }
 
 const keyHash=key=>hashStr(String(key)).toString(36);
@@ -1478,7 +1562,7 @@ async function fetchLyrics(){
     const precision=(data.lines.some(line=>line.cues?.length)||data.background?.some(line=>line.cues?.length))?'syllable sync':'line sync';
     S.src=(CREDIT_LABELS[data.credit.source]||'unknown source')+' · '+precision;
     S.lines=prepLines(data.lines);
-    S.supportVocals={lines:S.lines,groups:prepareSupportVocals(S.lines,data.background||[])};
+    S.supportVocals=prepareSupportVocals(S.lines,data.background||[]);
     S.lyDur=data.duration||0;
     S.idx=-99;
     renderLyricsCredit(data.credit);
@@ -1656,7 +1740,7 @@ function layout(force){
     VIS[k]=!!rect[k];
     if(rect[k])place(R[k],rect[k].x,rect[k].y,rect[k].w,rect[k].h);else R[k].style.display='none';
   }
-  if(rect.main){W=S.scene.w;H=S.scene.h;place($('hud'),S.hud.x,S.hud.y,S.hud.w,S.hud.h);place($('tickbox'),S.scene.x,S.scene.y,S.scene.w,S.scene.h)}
+  if(rect.main){W=S.scene.w;H=S.scene.h;place($('hud'),S.hud.x,S.hud.y,S.hud.w,S.hud.h);place($('tickbox'),S.scene.x,S.scene.y,S.scene.w,S.scene.h);place($('support-vocals'),S.scene.x,S.scene.y,S.scene.w,S.scene.h)}
   S.lastScreen=null;
   if(rect.ribbon){RW=rect.ribbon.w;RH=rect.ribbon.h}
   if(rect.echo){EW=rect.echo.w;EH=rect.echo.h}
@@ -2254,7 +2338,7 @@ function heal(now){
   if(S.playing&&S.audioT&&now-S.audioT<1500&&now-(AU.soundT2||S.audioT)>20000&&!S.silentHint&&S.title){S.silentHint=true;flash('no sound reaching the wallpaper — check the output device')}
   // lyrics: a line that should be on screen but isn't (lost, removed, or a build error) is rebuilt
   if(VIS.main&&S.playing&&S.lines.length&&S.idx>=0){const L=S.lines[S.idx],ok=S.cur&&S.cur.g&&S.cur.g.isConnected;
-    if(L&&L.text&&!ok){if(!S.missT)S.missT=now;else if(now-S.missT>1500){S.missT=0;softReset('line missing')}}else S.missT=0}else S.missT=0;
+    if(L&&L.text&&!sharedLead(L)&&!ok){if(!S.missT)S.missT=now;else if(now-S.missT>1500){S.missT=0;softReset('line missing')}}else S.missT=0}else S.missT=0;
   // lyrics: none found (or the network failed) -> try again after 20 s and 60 s
   if(S.title&&!S.lines.length&&S.noneAt&&(S.lyrRetry||0)<2&&now-S.noneAt>(S.lyrRetry?60000:20000)){S.lyrRetry=(S.lyrRetry||0)+1;S.noneAt=0;fetchLyrics()}
   // too many errors in a short time: start the stage clean

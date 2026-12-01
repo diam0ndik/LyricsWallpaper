@@ -69,10 +69,13 @@ function vocalText(group) {
   return { text: text.trim(), cues };
 }
 
-function makeVocal(group, timed) {
+function makeVocal(group, timed, leading = false) {
   const syllables = group.Syllables || [];
   const t = group.StartTime ?? syllables[0]?.StartTime;
-  const end = group.EndTime ?? syllables.at(-1)?.EndTime;
+  const lastSyllableEnd = syllables.at(-1)?.EndTime;
+  const end = leading && lastSyllableEnd > t
+    ? lastSyllableEnd
+    : group.EndTime ?? lastSyllableEnd;
   const { text, cues } = timed ? vocalText(group) : { text: (group.Text || '').trim(), cues: [] };
   if (!Number.isFinite(t) || t < 0 || !text) return null;
   const vocal = { t, text: text.replace(/\s+/g, ' ') };
@@ -91,7 +94,7 @@ function toLyrics(body) {
   for (const row of body.Content) {
     if (row.Type !== 'Vocal') continue;
     const group = timed ? row.Lead : row;
-    const lead = group && makeVocal(group, timed);
+    const lead = group && makeVocal(group, timed, timed);
     if (lead) vocals.push(lead);
     if (!timed) continue;
     for (const group of row.Background || []) {
