@@ -1,6 +1,6 @@
 {
   "contentrating": "Everyone",
-  "description": "Local line-synced edition using the Spicy Lyrics API via a local helper. Based on Kinetic Lyrics by Il-Kikkinu (Workshop item 3837239839).",
+  "description": "Local edition with Spicy Lyrics syllable timing, and word-by-word animation for line-synced tracks. Based on Kinetic Lyrics by Il-Kikkinu (Workshop item 3837239839).",
   "file": "index.html",
   "general": {
     "properties": {
