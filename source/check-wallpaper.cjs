@@ -172,12 +172,13 @@ if (!process.argv.includes('--live')) {
   assert.equal(world.children[1],overlapPanel.el);
   browser.tickDrift(3.35);
   assert(+firstPanel.ink.style.opacity>0&&+firstPanel.ink.style.opacity<=.22);
-  const firstFocus={...overlapPanel.focus};
+  const firstFocus=browser.driftPageView(overlapPanel,3.8);
   assert.equal(browser.beginDriftPage(2,3.8),overlapPanel);
   browser.tickDrift(3.9);
   assert(!world.children.includes(firstPanel.el));
-  const secondFocus=overlapPanel.focus;
-  assert(secondFocus.y>firstFocus.y&&secondFocus.y-firstFocus.y<900*.15);
+  assert.deepEqual(browser.driftPageView(overlapPanel,3.8),firstFocus);
+  const secondFocus=browser.driftPageView(overlapPanel,4.4);
+  assert(Math.hypot(secondFocus.x-firstFocus.x,secondFocus.y-firstFocus.y)>1);
   browser.renderSupportVocals(4);
   assert.equal(overlapPanel.voices.children.length,2);
   assert(overlapPanel.ink.style.opacity===undefined||+overlapPanel.ink.style.opacity===1);
@@ -190,15 +191,53 @@ if (!process.argv.includes('--live')) {
   assert.equal(world.children.length,1);
   const seenDirections=new Set();
   let lastDirection;
+  const forward=vm.runInContext('DRIFT_DIRECTIONS[driftHeading()]',browser);
   for(let i=0;i<20;i++){
     const direction=browser.driftDirection('Line '+i,i,lastDirection);
-    if(lastDirection)assert(direction!==lastDirection&&(direction[0]!==-lastDirection[0]||direction[1]!==-lastDirection[1]));
+    assert(direction[0]*forward[0]+direction[1]*forward[1]>0);
+    if(lastDirection)assert(direction[0]*lastDirection[0]+direction[1]*lastDirection[1]>0);
     seenDirections.add(direction.join(','));
     lastDirection=direction;
   }
-  assert(seenDirections.size>4);
-  assert([...seenDirections].some(direction=>direction.startsWith('0,')));
-  assert([...seenDirections].some(direction=>!direction.startsWith('0,')&&!direction.endsWith(',0')));
+  assert(seenDirections.size>=3);
+  assert(browser.smoothDrift(.01)<.00002);
+  assert(1-browser.smoothDrift(.99)<.00002);
+  // The actual API intervals around 2:40 of the reported track reuse lane 0.
+  browser.clearDrift();
+  browser.S.title='Буду твоим пёсиком';
+  browser.S.lines=[
+    {t:155.332,end:158.041,text:'Before'},
+    {t:158.091,end:160.915,text:'A'},
+    {t:160.624,end:165.744,text:'B'},
+    {t:160.968,end:163.721,text:'C'},
+    {t:163.739,end:166.604,text:'D'},
+    {t:166.629,end:169.373,text:'After'},
+  ];
+  browser.S.supportVocals=browser.prepareSupportVocals(browser.S.lines,[]);
+  assert.deepEqual(Array.from(browser.S.supportVocals.leadGroups.values(),group=>group.lane),[0,1,0,0]);
+  const axis=vm.runInContext('DRIFT_DIRECTIONS[driftHeading()]',browser);
+  browser.beginDriftPage(0,155.332);
+  let index=0,previousProjection=-Infinity,previousSpeed=0;
+  let shared;
+  for(let n=0;n<750;n++){
+    const time=155.332+n*.016;
+    while((browser.S.lines[index+1]?.t??Infinity)<=time){
+      index++;
+      const page=browser.beginDriftPage(index,time);
+      if(index===1)shared=page;
+      if(index>=2&&index<=4)assert.equal(page,shared);
+    }
+    browser.tickDrift(time);
+    const coords=/translate3d\(([^,]+)px,([^,]+)px/.exec(world.style.transform);
+    const projection=-Number(coords[1])*axis[0]/1600-Number(coords[2])*axis[1]/900;
+    assert(projection>=previousProjection-1e-8,'Camera must not reverse in the reported passage');
+    const speed=n?(projection-previousProjection)/.016:0;
+    if(index>=1&&index<=4&&time>158.7&&time<166.15){
+      assert(Math.abs(speed-previousSpeed)<.04,'A recycled lane must not jerk the camera');
+    }
+    previousProjection=projection;
+    previousSpeed=speed;
+  }
   const full={point:{x:0,y:0},bounds:{x0:0,y0:0,x1:1600,y1:900}};
   assert.equal(browser.driftClearance(full,full,browser.S.scene),null);
   const prep = vm.createContext({tokenize:text=>text.split(/\s+/)});

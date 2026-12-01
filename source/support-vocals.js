@@ -5,6 +5,7 @@ function vocalLanes(groups,onlyOverlaps){
     if(!onlyOverlaps||ends.length>1)for(const group of component){
       group.lanes=ends.length;
       group.pageKey=component[0].line;
+      group.pageEnd=until;
       group.last=group.end===until;
       result.push(group);
     }

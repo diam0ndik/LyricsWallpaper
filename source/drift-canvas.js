@@ -18,23 +18,31 @@ function clearDrift(){
   Object.assign(drift,{current:null,incoming:null,move:null,previous:null,index:-1,direction:null});
 }
 
+function driftHeading(){
+  return (hashStr(S.title+'|heading')>>>8)%DRIFT_DIRECTIONS.length;
+}
+
 function driftDirection(text,index,last){
-  const first=(hashStr(S.title+'|'+text+'|'+index)>>>8)%DRIFT_DIRECTIONS.length;
-  for(let offset=0;offset<DRIFT_DIRECTIONS.length;offset++){
-    const direction=DRIFT_DIRECTIONS[(first+offset)%DRIFT_DIRECTIONS.length];
-    if(!last||direction!==last&&(direction[0]!==-last[0]||direction[1]!==-last[1]))return direction;
+  const axis=driftHeading(),forward=DRIFT_DIRECTIONS[axis];
+  const offsets=[0,1,-1,2,-2];
+  const first=(hashStr(S.title+'|'+text+'|'+index)>>>8)%offsets.length;
+  for(let i=0;i<offsets.length;i++){
+    const bend=offsets[(first+i)%offsets.length];
+    const candidate=DRIFT_DIRECTIONS[(axis+bend+DRIFT_DIRECTIONS.length)%DRIFT_DIRECTIONS.length];
+    const x=candidate[0]*.68+forward[0]*.32,y=candidate[1]*.68+forward[1]*.32;
+    if(!last||((x!==last[0]||y!==last[1])&&x*last[0]+y*last[1]>0))return [x,y];
   }
+  return forward;
 }
 
-function driftFocus(point,index){
-  const group=vocalPlan()?.leadGroups.get(S.lines[index]);
-  if(!group)return point;
-  const rank=group.lane/Math.max(1,group.lanes-1)-.5;
-  const direction=hashStr(S.title+'|'+group.pageKey.text)%2===0?1:-1;
-  return {x:point.x+rank*S.scene.w*.075*direction,y:point.y+rank*S.scene.h*.13};
+function driftPageView(page,p){
+  if(!page.glide)return page.point;
+  const {start,end,x,y}=page.glide;
+  const progress=smoothDrift((p-start)/(end-start))-.5;
+  return {x:page.point.x+progress*x,y:page.point.y+progress*y};
 }
 
-function makeDriftPage(key,point,index){
+function makeDriftPage(key,point,index,direction=DRIFT_DIRECTIONS[driftHeading()]){
   const el=document.createElement('div'),ink=document.createElement('div'),voices=document.createElement('div');
   const box=S.scene;
   el.className='drift-page';
@@ -46,7 +54,12 @@ function makeDriftPage(key,point,index){
   ink.append(voices);
   el.append(ink);
   $('drift-world').append(el);
-  return {el,ink,voices,key,point,focus:driftFocus(point,index)};
+  const group=vocalPlan()?.leadGroups.get(S.lines[index]);
+  // Lane reuse must not change the path. Glide once through the whole overlap.
+  const start=group?.pageKey.t,end=group?.pageEnd,span=end-start;
+  const amount=Math.min(.12,span*.033)/Math.hypot(...direction);
+  const glide=span>0?{start,end,x:direction[0]*box.w*amount,y:direction[1]*box.h*amount}:null;
+  return {el,ink,voices,key,point,glide};
 }
 
 function beginDriftPage(i,p){
@@ -54,13 +67,6 @@ function beginDriftPage(i,p){
   const previous=drift.current;
   if(!key){clearDrift();return null}
   if(previous?.key===key&&i>=drift.index){
-    if(i!==drift.index){
-      const from=drift.move?driftViewAt(drift.move,p):previous.focus;
-      const to=driftFocus(previous.point,i);
-      previous.focus=to;
-      const duration=Math.max(.12,Math.min(.46,((S.lines[i+1]?.t??p+.8)-p)*.68));
-      drift.move={from,to,start:p,end:p+duration};
-    }
     drift.index=i;
     return previous;
   }
@@ -80,29 +86,37 @@ function beginDriftPage(i,p){
   return drift.current;
 }
 
+function driftLeadTime(index){
+  return Math.min(.44,Math.max(0,S.lines[index].t-S.lines[index-1].t)*.46);
+}
+
 function planDriftMove(index,p){
-  const line=S.lines[index],previous=S.lines[index-1],next=S.lines[index+1];
-  const lead=Math.min(.24,(line.t-previous.t)*.42);
-  const tail=Math.min(.30,lead*1.15,next?(next.t-line.t)*.40:.30);
+  const line=S.lines[index],next=S.lines[index+1];
+  const lead=driftLeadTime(index);
+  const tail=Math.min(.20,lead*.43,next?Math.max(0,next.t-line.t)*.34:.20);
   const leaving=drift.current;
   leaving.ink.classList.add('drift-receding');
-  const from=drift.move?driftViewAt(drift.move,p):leaving.focus;
+  const from=drift.move&&p<drift.move.end?driftViewAt(drift.move,p):null;
   const direction=driftDirection(line.text,index,drift.direction);
-  const curve=[2.6,3.2,4.1][(hashStr(line.text+'|motion')>>>0)%3];
   drift.direction=direction;
   const point={x:leaving.point.x+direction[0]*S.scene.w,y:leaving.point.y+direction[1]*S.scene.h};
-  drift.incoming=makeDriftPage(driftPageKey(index),point,index);
-  drift.move={from,to:drift.incoming.focus,start:Math.min(p,line.t-lead),onset:line.t,end:line.t+tail,leaving,curve};
+  drift.incoming=makeDriftPage(driftPageKey(index),point,index,direction);
+  drift.move={from,entering:drift.incoming,start:Math.min(p,line.t-lead),onset:line.t,end:line.t+tail,leaving};
+}
+
+function smoothDrift(value){
+  const t=Math.max(0,Math.min(1,value));
+  return t*t*t*(10+t*(-15+6*t));
 }
 
 function driftProgress(move,p){
-  const fraction=Math.max(0,Math.min(1,(p-move.start)/Math.max(.001,move.end-move.start)));
-  return 1-(1-fraction)**(move.curve??3);
+  return smoothDrift((p-move.start)/Math.max(.001,move.end-move.start));
 }
 
 function driftViewAt(move,p){
   const ease=driftProgress(move,p);
-  return {x:move.from.x+(move.to.x-move.from.x)*ease,y:move.from.y+(move.to.y-move.from.y)*ease};
+  const from=move.from??driftPageView(move.leaving,p),to=driftPageView(move.entering,p);
+  return {x:from.x+(to.x-from.x)*ease,y:from.y+(to.y-from.y)*ease};
 }
 
 function driftLook(page,move,p){
@@ -164,11 +178,11 @@ function tickDrift(p){
   if(!movingBetween&&!drift.incoming){
     let next=drift.index+1;
     while(driftPageKey(next)===drift.current.key)next++;
-    const line=S.lines[next],previous=S.lines[next-1];
-    if(line?.text&&previous&&p>=line.t-Math.min(.24,(line.t-previous.t)*.42))planDriftMove(next,p);
+    const line=S.lines[next];
+    if(line?.text&&p>=line.t-driftLeadTime(next))planDriftMove(next,p);
   }
   const move=drift.move;
-  const view=move?driftViewAt(move,p):drift.current.focus;
+  const view=move?driftViewAt(move,p):driftPageView(drift.current,p);
   $('drift-world').style.transform=`translate3d(${-view.x}px,${-view.y}px,0)`;
   const previous=drift.previous;
   if(previous){
