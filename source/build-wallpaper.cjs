@@ -145,6 +145,10 @@ replace('const sc=S.scene,cam=c.P[0].cam,el=', 'const sc=c.noCanvas&&!host?c.P[0
 replace("el.style.transition='opacity .6s .3s';cam.appendChild(el);", "el.style.transition='opacity .6s .3s';if(host){el.style.left=sc.x+'px';el.style.top=sc.y+'px'}(host||cam).appendChild(el);");
 replace('requestAnimationFrame(()=>el.style.opacity=.55);', 'requestAnimationFrame(()=>el.style.opacity=.55);\n  return el;');
 replace("  if(VIS.ribbon)ribTick(p);", "  const overlap=updateSpicyOverlaps(p);\n  updateSpicyAdlibs(p,overlap||S.cur);\n  if(VIS.ribbon)ribTick(p);");
+replace('if(S.lines[k].t<=p+((k===0||(S.lines[k-1]&&S.lines[k].t-S.lines[k-1].t>lead*2.5))?lead:0))',
+  'if(p>=spicyLineStart(S.lines[k],S.lines[k-1],lead))');
+replace('if(i!==S.idx){S.idx=i;if(VIS.main)',
+  'if(i!==S.idx){if(S.cur?.spans.some(s=>s.syllables))drawSpicyVoice(S.cur,p,false,false);S.idx=i;if(VIS.main)');
 replace("if(!S.clockMode){S.clockMode=true;", "if(!S.clockMode){updateSpicyOverlaps(NaN);updateSpicyAdlibs(NaN,null);S.clockMode=true;");
 replace("if(L&&L.text&&!ok){", "if(L&&L.text&&!spicyOverlapSlots()?.has(L)&&!ok){");
 const drawStart = '  for(const u of c.U){if(u.lead==null)';

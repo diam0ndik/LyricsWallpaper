@@ -83,6 +83,12 @@ function checkTimingAndClock(){
   assert.equal(browser.tickSpicyWord(rendered,50.7,.12),rendered.syllables[1].el);
   assert.deepEqual(Array.from(rendered.syllables,s=>!!s.el.classList.on),[true,true,false,false]);
   assert.equal(browser.tickSpicyWord(rendered,51.029),rendered.syllables[3].el);
+  const [cutOff]=browser.prepareSpicyLines([{t:28.33,end:31.05,text:'Буду твоим пёсиком',
+    cues:[[0,28.33],[4,28.8],[9,29.3],[13,30.71]]}]);
+  assert.equal(cutOff.lastSyllableAt,30.71);
+  assert.equal(browser.spicyLineStart({t:31.06},cutOff,.5),30.86);
+  assert.equal(browser.spicyLineStart({t:30.72},cutOff,.5),30.72);
+  assert.equal(browser.spicyLineStart({t:31.06},{t:28.33},.5),30.56);
   const [aside]=browser.prepareSpicyLines([{t:1,text:"(yeah) I-I know",cues:[[0,1],[6,2],[8,2.2],[9,2.5]]}]);
   assert.deepEqual(Array.from(aside.wt),[2,2.5]);
   assert.equal(aside.sy[0][1].t,2.2);
@@ -112,7 +118,15 @@ function checkTimingAndClock(){
   browser.updateSpicyAdlibs(3.2,second);
   assert.equal(visible.length,1);
   assert(row.children[2].classList.hot);
-  browser.updateSpicyAdlibs(4,second);
+  browser.updateSpicyAdlibs(4.1,second);
+  const fadingAdlib=Number(row.style.opacity);
+  assert(fadingAdlib>0&&fadingAdlib<1&&!visible[0].node.removed);
+  browser.updateSpicyAdlibs(4.25,null);
+  assert(Number(row.style.opacity)<fadingAdlib&&!row.removed);
+  browser.updateSpicyAdlibs(3.9,second);
+  assert.equal(row.style.opacity,'');
+  assert(row.children[2].classList.hot);
+  browser.updateSpicyAdlibs(4.43,null);
   assert(visible[0].node.removed);
 
   vm.runInContext(slice(script,'function prepareSpicyOverlaps','const HID='),browser);

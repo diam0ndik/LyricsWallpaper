@@ -74,32 +74,64 @@ function mainSpicyTiming(line,text){
 function prepareSpicyLines(input){
   // Use the original wallpaper's break, chorus and line-splitting rules.
   const lines=input.filter(line=>line.text&&!CREDIT.test(line.text));
-  return prepLines(lines.map((line,i)=>({
+  const prepared=prepLines(lines.map((line,i)=>({
     t:line.t,end:line.end,text:line.text,...spicyWordTiming(line,lines[i+1]),
   }))).sort((a,b)=>a.t-b.t);
+  for(const line of prepared){
+    if(!line.sy?.some(Boolean))continue;
+    line.lastSyllableAt=Math.max(line.t,...(line.wt||[]),...line.sy.filter(Boolean).map(parts=>parts[parts.length-1].t));
+  }
+  return prepared;
+}
+
+function spicyLineStart(line,previous,lead){
+  const early=!previous||line.t-previous.t>lead*2.5?lead:0;
+  const keepUntil=previous?.lastSyllableAt===undefined?-Infinity:previous.lastSyllableAt+.15;
+  return Math.min(line.t,Math.max(line.t-early,keepUntil));
+}
+
+const ADLIB_EXIT_SECONDS=.42;
+
+function drawSpicyAdlib(row,p){
+  let hot=null;
+  for(const word of row.spans)hot=tickSpicyWord(word,p)||hot;
+  if(row.hot!==hot){
+    row.hot?.classList.remove('hot');
+    hot?.classList.add('hot');
+    row.hot=hot;
+  }
 }
 
 function updateSpicyAdlibs(p,line){
-  const active=VIS.main&&!S.hidden?(S.spicyAdlibs||[]).filter(note=>note.t<=p&&p<note.end):[];
+  const notes=VIS.main&&!S.hidden&&Number.isFinite(p)?S.spicyAdlibs:null;
   let layer=S.spicyAdlib;
-  if(layer&&(!active.length||layer.layout!==S.layoutSig||!layer.el.isConnected)){
+  if(layer&&(layer.source!==notes||layer.layout!==S.layoutSig||!layer.el.isConnected)){
     layer.el.remove();
     layer=S.spicyAdlib=null;
   }
-  if(!active.length)return;
+  if(!notes?.length)return;
+  const active=notes.filter(note=>note.t<=p&&p<note.end);
   if(!layer){
-    if(!line)return;
+    if(!line||!active.length)return;
     const el=addAdlib(line,active.map(note=>note.text).join(' · '),p,stage);
     if(!el)return;
     el.classList.add('spicy-adlib');
     el.replaceChildren();
     el.style.transition='opacity .18s ease-out';
-    layer=S.spicyAdlib={el,layout:S.layoutSig,notes:new Map()};
+    layer=S.spicyAdlib={el,source:notes,layout:S.layoutSig,notes:new Map()};
   }
   for(const [note,row] of layer.notes){
-    if(active.includes(note))continue;
-    row.el.remove();
-    layer.notes.delete(note);
+    if(p<note.t||p>=note.end+ADLIB_EXIT_SECONDS){
+      row.el.remove();
+      layer.notes.delete(note);
+    }else if(p>=note.end){
+      if(!row.el.style.opacity){
+        drawSpicyAdlib(row,note.end);
+        row.hot?.classList.remove('hot');
+        row.hot=null;
+      }
+      row.el.style.opacity=String((1-(p-note.end)/ADLIB_EXIT_SECONDS)**2);
+    }
   }
   for(const note of active){
     let row=layer.notes.get(note);
@@ -117,15 +149,12 @@ function updateSpicyAdlibs(p,line){
       row={el,spans,hot:null};
       layer.notes.set(note,row);
     }
-    let hot=null;
-    for(const word of row.spans){
-      hot=tickSpicyWord(word,p)||hot;
-    }
-    if(row.hot!==hot){
-      row.hot?.classList.remove('hot');
-      hot?.classList.add('hot');
-      row.hot=hot;
-    }
+    if(row.el.style.opacity)row.el.style.opacity='';
+    drawSpicyAdlib(row,p);
+  }
+  if(!layer.notes.size){
+    layer.el.remove();
+    S.spicyAdlib=null;
   }
 }
 
