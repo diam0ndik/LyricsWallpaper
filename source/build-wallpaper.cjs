@@ -27,7 +27,10 @@ function replaceBlock(start, end, to = '') {
 }
 
 replace('<title>Kinetic Lyrics</title>', '<title>Kinetic Lyrics — Line Sync</title>');
-replace('</style>', `#lyricCredit{position:absolute;z-index:15;bottom:2vh;left:50%;transform:translateX(-50%);max-width:90vw;
+replace('</style>', `html.hide-sync-controls #sync{display:none}
+#browser-panel .sync-setting{display:flex;align-items:center;gap:8px}
+#browser-panel .sync-setting input{width:auto;margin:0;accent-color:var(--primary,var(--accent))}
+#lyricCredit{position:absolute;z-index:15;bottom:2vh;left:50%;transform:translateX(-50%);max-width:90vw;
   padding:.25em .6em;border-radius:4px;background:rgba(0,0,0,.68);color:#fff;font:12px "Segoe UI",sans-serif;text-align:center;pointer-events:auto}
 #lyricCredit a{color:inherit;text-decoration:underline}
 .browser-player #lyricCredit{background:rgba(0,0,0,.24);color:rgba(255,255,255,.62);font-size:11px}
@@ -84,6 +87,7 @@ replace('<div id="dbg"></div>', `<div id="lyricCredit" hidden></div>
 <details id="browser-panel" hidden>
   <summary aria-label="Настройки" title="Настройки"><span aria-hidden="true">&#9881;&#65038;</span></summary>
   <div class="browser-controls">
+    <label class="sync-setting"><input id="show-sync-controls" type="checkbox" checked>Показывать кнопки синхронизации</label>
     <label>Аудиофайл<input id="local-track-input" type="file" accept="audio/*,.mp3,.ogg,.opus,.flac,.wav,.m4a,.aac"></label>
     <label>Текст TTML<input id="local-ttml-input" type="file" accept=".ttml,.xml,application/ttml+xml,application/xml"></label>
     <audio id="local-audio" controls preload="metadata" hidden></audio>
@@ -179,6 +183,7 @@ replace("(SY.enabled?SY.auto:0)", "(SY.enabled&&!S.mediaClock?SY.auto:0)");
 replace("if(i<S.idx&&S.idx>=0", "if(!S.mediaClock&&i<S.idx&&S.idx>=0");
 replace("  if(S.title)LC.del(S.artist+'|'+S.title);\n", '');
 replaceBlock('  try{if(p.provider&&', '  try{if(p.showinfo)');
+replace("window.wallpaperPropertyListener={applyUserProperties(p){\n", "window.wallpaperPropertyListener={applyUserProperties(p){\n  if(p.showsynccontrols)root.classList.toggle('hide-sync-controls',!p.showsynccontrols.value);\n");
 replace('try{if(p.camera)S.camMode=p.camera.value;}catch(e){}', "try{if(p.camera)S.camMode=p.camera.value==='drift'?'auto':p.camera.value;}catch(e){}");
 replace("  if(idle){", "  const credit=$('lyricCredit');\n  credit.hidden=idle||!S.lyricCredit;\n  if(idle){");
 replace("wallpaperRegisterMediaStatusListener(e=>{if(!e.enabled)", "wallpaperRegisterMediaStatusListener(e=>{S.mediaEnabled=e.enabled;if(!e.enabled)");
@@ -227,6 +232,7 @@ const project=JSON.parse(fs.readFileSync(path.join(source,'project.json'),'utf8'
 delete project.workshopid;
 delete project.workshopurl;
 delete project.general.properties.provider;
+project.general.properties.showsynccontrols = {"index":41,"order":129,"text":"Показывать кнопки синхронизации","type":"bool","value":true};
 project.title='Kinetic Lyrics — Line Sync';
 project.description='Kinetic Lyrics by Il-Kikkinu with its original visuals and word timing from the Spicy Lyrics API (Workshop item 3837239839).';
 project.visibility='private';

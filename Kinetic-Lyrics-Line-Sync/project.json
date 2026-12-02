@@ -696,6 +696,13 @@
         "text": "Transition style",
         "type": "combo",
         "value": "mixed"
+      },
+      "showsynccontrols": {
+        "index": 41,
+        "order": 129,
+        "text": "Показывать кнопки синхронизации",
+        "type": "bool",
+        "value": true
       }
     },
     "supportsaudioprocessing": true
