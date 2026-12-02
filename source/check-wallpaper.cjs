@@ -103,6 +103,9 @@ function checkTimingAndClock(){
   assert(visible[0].node.removed);
 
   vm.runInContext(slice(script,'function prepareSpicyOverlaps','const HID='),browser);
+  vm.runInContext(slice(script,'const hashStr=','const seeded='),browser);
+  vm.runInContext(slice(script,'const SMALL=','function compCenter(')+slice(script,'function compFlow(','function compStair('),browser);
+  Object.assign(browser,{W:1400,H:250,measure:word=>({w:word.length*55,h:100})});
   Object.assign(browser.S,{scene:{x:0,y:0,w:1600,h:900},layoutSig:'test'});
   const collisions=browser.prepareSpicyLines([
     {t:158.091,end:160.915,text:'One',cues:[[0,158.091]]},
@@ -114,8 +117,8 @@ function checkTimingAndClock(){
   browser.S.lines=collisions;
   browser.prepareSpicyOverlaps(collisions);
   const voices=[];
-  browser.build=(words,times,t,duration,custom,rect)=>{
-    const voice={words,times,rect,g:makeNode(),draws:[]};
+  browser.build=(words,times,t,duration,custom,rect,fontPair)=>{
+    const voice={words,times,rect,fontPair,g:makeNode(),draws:[]};
     voices.push(voice);
     return voice;
   };
@@ -126,6 +129,12 @@ function checkTimingAndClock(){
   browser.updateSpicyOverlaps(161);
   assert.equal(browser.S.spicyOverlapVoices.size,2);
   assert.equal(voices.length,3);
+  assert.equal(voices[2].fontPair,long.fontPair);
+  const top=browser.compFlow(['Ты','икона','из','икон'],long.fontPair);
+  const bottom=browser.compFlow(['Первый','человек,','покоривший','космическое','пространство'],long.fontPair);
+  assert.equal(top.length,4);
+  assert.equal(bottom.length,5);
+  assert([...top,...bottom].every(unit=>unit.font===long.fontPair[0]&&unit.r===0&&!unit.deco));
   assert.deepEqual(long.draws,[160.8,161]);
   browser.updateSpicyOverlaps(163.8);
   assert.equal(voices.length,4);
@@ -156,6 +165,7 @@ function checkTimingAndClock(){
 
 function checkLocalTTML(){
   assert(html.includes('<details id="browser-panel" hidden>'));
+  assert(html.includes('<summary aria-label="Настройки" title="Настройки"><span aria-hidden="true">&#9881;&#65038;</span></summary>'));
   const element=(localName,props,...childNodes)=>({
     localName,nodeType:1,childNodes,children:childNodes.filter(child=>child.nodeType===1),
     attributes:Object.entries(props).map(([name,value])=>({localName:name,value})),

@@ -37,7 +37,11 @@ replace('</style>', `#lyricCredit{position:absolute;z-index:15;bottom:2vh;left:5
   display:flex;flex-direction:column;align-items:flex-end;gap:8px;color:#f4f1ea;font:14px/1.35 "Segoe UI",sans-serif}
 #browser-panel summary,#browser-panel button,#browser-panel ::file-selector-button{cursor:pointer;
   color:inherit;background:#262631;border:1px solid #52515d;border-radius:6px;padding:6px 10px;font:inherit}
-#browser-panel summary{list-style:none;background:rgba(30,30,39,.86)}
+#browser-panel summary{display:grid;place-items:center;list-style:none;width:34px;height:34px;padding:0;
+  color:rgba(244,241,234,.48);background:rgba(25,25,35,.23);border-color:rgba(244,241,234,.10);
+  font:20px/1 "Segoe UI Symbol",sans-serif;transition:color .18s,background .18s,border-color .18s}
+#browser-panel summary:hover,#browser-panel summary:focus-visible,#browser-panel[open] summary{
+  color:#f4f1ea;background:rgba(30,30,39,.86);border-color:#52515d}
 #browser-panel summary::-webkit-details-marker{display:none}
 #browser-panel summary:focus-visible,#browser-panel :focus-visible{outline:2px solid var(--accent)}
 #browser-panel .browser-controls{position:absolute;right:0;bottom:calc(100% + 8px);box-sizing:border-box;
@@ -67,7 +71,7 @@ replace('</style>', `#lyricCredit{position:absolute;z-index:15;bottom:2vh;left:5
 </style>`);
 replace('<div id="dbg"></div>', `<div id="lyricCredit" hidden></div>
 <details id="browser-panel" hidden>
-  <summary>Настройки</summary>
+  <summary aria-label="Настройки" title="Настройки"><span aria-hidden="true">&#9881;&#65038;</span></summary>
   <div class="browser-controls">
     <label>Аудиофайл<input id="local-track-input" type="file" accept="audio/*,.mp3,.ogg,.opus,.flac,.wav,.m4a,.aac"></label>
     <label>Текст TTML<input id="local-ttml-input" type="file" accept=".ttml,.xml,application/ttml+xml,application/xml"></label>
@@ -87,13 +91,16 @@ replaceBlock('async function fetchLyrics(){', '/* ---------- sync diagnostics', 
 
 replace('L0.t-pv.t<.35)', 'L0.t-pv.t<.35&&!(pv.end>L0.t))');
 replace('out.push({...L,text:w.slice(0,h)', 'out.push({...L,end:Math.min(L.end??tMid,tMid),text:w.slice(0,h)');
-replace('function compose(words){const R0=streamOn()&&S.idx>=0?S.scene:(S.region||S.scene);', 'function compose(words,localRect){const scrolling=!localRect&&streamOn()&&S.idx>=0;const R0=localRect||(scrolling?S.scene:S.region||S.scene);');
-replace('(streamOn()&&S.idx>=0?compStream(words):declutter(composeOne(words),words))', '(scrolling?compStream(words):declutter(composeOne(words),words))');
+replace('function compFlow(words){\n  const bigF=pick([\'f-cond\',\'f-black\',\'f-impact\']),smF=pick([\'f-serif\',\'f-mono\']),maxW=W*.84;',
+  'function compFlow(words,fontPair){\n  const [bigF,smF]=fontPair||[pick([\'f-cond\',\'f-black\',\'f-impact\']),pick([\'f-serif\',\'f-mono\'])],maxW=W*.84;');
+replace('function compose(words){const R0=streamOn()&&S.idx>=0?S.scene:(S.region||S.scene);', 'function compose(words,localRect,fontPair){const scrolling=!localRect&&streamOn()&&S.idx>=0;const R0=localRect||(scrolling?S.scene:S.region||S.scene);');
+replace('(streamOn()&&S.idx>=0?compStream(words):declutter(composeOne(words),words))', '(localRect?compFlow(words,fontPair):scrolling?compStream(words):declutter(composeOne(words),words))');
 replace("if(camEff()==='follow'&&camOn()&&words.length>=4", "if(!localRect&&camEff()==='follow'&&camOn()&&words.length>=4");
 replace("if(camEff()==='stream'&&camOn()&&S.lastComp!=='stream')", "if(!localRect&&camEff()==='stream'&&camOn()&&S.lastComp!=='stream')");
-replace('function build(words,times,lineT,lineDur,custom){', 'function build(words,times,lineT,lineDur,custom,localRect){');
+replace('function build(words,times,lineT,lineDur,custom){', 'function build(words,times,lineT,lineDur,custom,localRect,fontPair){');
 replace("const g=document.createElement('div');g.className='grp';", "const g=document.createElement('div');g.className=localRect?'grp spicy-overlap':'grp';");
-replace('units:custom}]:compose(words),U=', 'units:custom}]:compose(words,localRect),U=');
+replace('units:custom}]:compose(words),U=', 'units:custom}]:compose(words,localRect,fontPair),U=');
+replace('let th=pickTheme();', "let th=localRect?'fade':pickTheme();");
 replace('if(S.dive){const d=S.dive;', 'if(!localRect&&S.dive){const d=S.dive;');
 replace('if(!S.low&&lineDur>1.2&&scn', 'if(!localRect&&!S.low&&lineDur>1.2&&scn');
 replace("const follow=camEff()==='follow'&&S.followZ>0;", "const follow=!localRect&&camEff()==='follow'&&S.followZ>0;");

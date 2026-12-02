@@ -155,7 +155,11 @@ html.idle #bg.drift,html.idle #anim canvas{animation-play-state:paused}
   display:flex;flex-direction:column;align-items:flex-end;gap:8px;color:#f4f1ea;font:14px/1.35 "Segoe UI",sans-serif}
 #browser-panel summary,#browser-panel button,#browser-panel ::file-selector-button{cursor:pointer;
   color:inherit;background:#262631;border:1px solid #52515d;border-radius:6px;padding:6px 10px;font:inherit}
-#browser-panel summary{list-style:none;background:rgba(30,30,39,.86)}
+#browser-panel summary{display:grid;place-items:center;list-style:none;width:34px;height:34px;padding:0;
+  color:rgba(244,241,234,.48);background:rgba(25,25,35,.23);border-color:rgba(244,241,234,.10);
+  font:20px/1 "Segoe UI Symbol",sans-serif;transition:color .18s,background .18s,border-color .18s}
+#browser-panel summary:hover,#browser-panel summary:focus-visible,#browser-panel[open] summary{
+  color:#f4f1ea;background:rgba(30,30,39,.86);border-color:#52515d}
 #browser-panel summary::-webkit-details-marker{display:none}
 #browser-panel summary:focus-visible,#browser-panel :focus-visible{outline:2px solid var(--accent)}
 #browser-panel .browser-controls{position:absolute;right:0;bottom:calc(100% + 8px);box-sizing:border-box;
@@ -203,7 +207,7 @@ html.idle #bg.drift,html.idle #anim canvas{animation-play-state:paused}
 
 <div id="lyricCredit" hidden></div>
 <details id="browser-panel" hidden>
-  <summary>Настройки</summary>
+  <summary aria-label="Настройки" title="Настройки"><span aria-hidden="true">&#9881;&#65038;</span></summary>
   <div class="browser-controls">
     <label>Аудиофайл<input id="local-track-input" type="file" accept="audio/*,.mp3,.ogg,.opus,.flac,.wav,.m4a,.aac"></label>
     <label>Текст TTML<input id="local-ttml-input" type="file" accept=".ttml,.xml,application/ttml+xml,application/xml"></label>
@@ -374,8 +378,8 @@ function compCenter(words){
   return[{ids:words.map((_,i)=>i),font:f,fs,x:W/2,y:H/2,r:0,mods:'',from:{x:W/2,y:H/2,r:0,s:1}}];
 }
 // poster flow: content words big, little words small, wrapped and centred
-function compFlow(words){
-  const bigF=pick(['f-cond','f-black','f-impact']),smF=pick(['f-serif','f-mono']),maxW=W*.84;
+function compFlow(words,fontPair){
+  const [bigF,smF]=fontPair||[pick(['f-cond','f-black','f-impact']),pick(['f-serif','f-mono'])],maxW=W*.84;
   const lay=base=>{const rows=[];let row=[],rw=0;
     words.forEach((w,i)=>{const sm=isSmall(w)&&words.length>2,f=sm?smF:bigF,fs=sm?base*.42:base,m=measure(w,f),ww=m.w*fs/100,hh=m.h*fs/100,gap=base*.16;
       if(row.length&&rw+gap+ww>maxW){rows.push({row,rw});row=[];rw=0}
@@ -740,7 +744,7 @@ function composeOne(words){
 
 // run a composition inside one screen's box (compositions use W,H as their canvas)
 function inScreen(scr,fn){const w=W,h=H;W=scr.w;H=scr.h;try{return fn()}finally{W=w;H=h}}
-function compose(words,localRect){const scrolling=!localRect&&streamOn()&&S.idx>=0;const R0=localRect||(scrolling?S.scene:S.region||S.scene);return[{scr:R0,units:inScreen(R0,()=>{const us=(scrolling?compStream(words):declutter(composeOne(words),words));
+function compose(words,localRect,fontPair){const scrolling=!localRect&&streamOn()&&S.idx>=0;const R0=localRect||(scrolling?S.scene:S.region||S.scene);return[{scr:R0,units:inScreen(R0,()=>{const us=(localRect?compFlow(words,fontPair):scrolling?compStream(words):declutter(composeOne(words),words));
   if(RTL.test(words.join(' ')))for(const u of us){u.x=W-u.x;if(u.from)u.from.x=W-u.from.x;if(u.r)u.r=-u.r}
   S.followZ=0;
   if(!localRect&&camEff()==='follow'&&camOn()&&words.length>=4&&!(S.lineCtx&&S.lineCtx.dur&&S.lineCtx.dur<2)&&camPick(words)){
@@ -903,9 +907,9 @@ function pickTheme(){
   const o=set.filter(t=>t!==S.lastTheme);
   return S.lastTheme=pick(o.length?o:set);
 }
-function build(words,times,lineT,lineDur,custom,localRect){
+function build(words,times,lineT,lineDur,custom,localRect,fontPair){
   const g=document.createElement('div');g.className=localRect?'grp spicy-overlap':'grp';
-  const parts=custom?[{scr:S.scene,units:custom}]:compose(words,localRect),U=[],spans=[],P=[];let th=pickTheme();if(THEMES[th]&&THEMES[th].letters&&RTL.test(words.join(' ')))th='fade';const TH=THEMES[th];
+  const parts=custom?[{scr:S.scene,units:custom}]:compose(words,localRect,fontPair),U=[],spans=[],P=[];let th=localRect?'fade':pickTheme();if(THEMES[th]&&THEMES[th].letters&&RTL.test(words.join(' ')))th='fade';const TH=THEMES[th];
   // fast lines (rap verses): squeeze every animation so it finishes well inside the line
   let fast=lineDur&&lineDur<2.4?Math.max(.28,lineDur/2.4):1;
   if(S.moodOn){const b=S.mood.bpm,sp=b?(b>140?.82:b<85?1.25:1):1,e=S.moodNow<.3?1.15:S.moodNow>.7?.88:1;fast=Math.min(1.35,fast*sp*e)}
@@ -1480,8 +1484,11 @@ function prepareSpicyOverlaps(lines){
   let group=[],laneEnds=[],groupEnd=-Infinity;
   const flush=()=>{
     if(laneEnds.length>1){
+      const variant=hashStr(group[0].line.text)%3;
+      const fontPair=[['f-cond','f-serif'],['f-black','f-mono'],['f-impact','f-serif']][variant];
       for(const slot of group){
         slot.count=laneEnds.length;
+        slot.fontPair=fontPair;
         slots.set(slot.line,slot);
       }
     }
@@ -1523,7 +1530,7 @@ function createOverlapVoice(slot){
     lineCtx:{k:slot.i,chorus:!!line.chorus,rep:line.rep||0,text:line.text,adlibOnly:!!line.adlibOnly},
   });
   try{
-    const voice=build(words,times,line.t,slot.end-line.t,null,rect);
+    const voice=build(words,times,line.t,slot.end-line.t,null,rect,slot.fontPair);
     voice.noCanvas=true;
     voice.layout=S.layoutSig;
     if(line.adlib)addAdlib(voice,line.adlib,line.t);

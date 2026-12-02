@@ -3,8 +3,11 @@ function prepareSpicyOverlaps(lines){
   let group=[],laneEnds=[],groupEnd=-Infinity;
   const flush=()=>{
     if(laneEnds.length>1){
+      const variant=hashStr(group[0].line.text)%3;
+      const fontPair=[['f-cond','f-serif'],['f-black','f-mono'],['f-impact','f-serif']][variant];
       for(const slot of group){
         slot.count=laneEnds.length;
+        slot.fontPair=fontPair;
         slots.set(slot.line,slot);
       }
     }
@@ -46,7 +49,7 @@ function createOverlapVoice(slot){
     lineCtx:{k:slot.i,chorus:!!line.chorus,rep:line.rep||0,text:line.text,adlibOnly:!!line.adlibOnly},
   });
   try{
-    const voice=build(words,times,line.t,slot.end-line.t,null,rect);
+    const voice=build(words,times,line.t,slot.end-line.t,null,rect,slot.fontPair);
     voice.noCanvas=true;
     voice.layout=S.layoutSig;
     if(line.adlib)addAdlib(voice,line.adlib,line.t);
