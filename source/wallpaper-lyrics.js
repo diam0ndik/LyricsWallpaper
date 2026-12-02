@@ -175,11 +175,11 @@ function startWindowsMediaFallback(applyPlayback,applyTimeline){
   let pending=false,usingFallback=false;
   const needsFallback=()=>S.mediaEnabled!==false&&performance.now()-(S.nativeMediaAt??-8000)>7000;
   async function poll(){
-    if(pending||S.mediaEnabled===false)return;
+    if(pending||browserAudio||S.mediaEnabled===false)return;
     pending=true;
     try{
       const media=await bridgeRequest('/media',1600);
-      if(S.mediaEnabled===false)return;
+      if(browserAudio||S.mediaEnabled===false)return;
       const fallback=needsFallback();
       if(media?.title){
         const [title,artist]=fixMeta(media.title,media.artist);

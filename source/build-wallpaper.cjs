@@ -30,6 +30,29 @@ replace('<title>Kinetic Lyrics</title>', '<title>Kinetic Lyrics — Line Sync</t
 replace('</style>', `#lyricCredit{position:absolute;z-index:15;bottom:2vh;left:50%;transform:translateX(-50%);max-width:90vw;
   padding:.25em .6em;border-radius:4px;background:rgba(0,0,0,.68);color:#fff;font:12px "Segoe UI",sans-serif;text-align:center;pointer-events:auto}
 #lyricCredit a{color:inherit;text-decoration:underline}
+.browser-player #lyricCredit{background:rgba(0,0,0,.24);color:rgba(255,255,255,.62);font-size:11px}
+.browser-player #lyricCredit:hover,.browser-player #lyricCredit:focus-within{color:#fff;background:rgba(0,0,0,.62)}
+#browser-panel[hidden]{display:none}
+#browser-panel{position:fixed;z-index:25;right:clamp(12px,3vw,48px);bottom:clamp(12px,4vh,48px);
+  display:flex;flex-direction:column;align-items:flex-end;gap:8px;color:#f4f1ea;font:14px/1.35 "Segoe UI",sans-serif}
+#browser-panel summary,#browser-panel button,#browser-panel ::file-selector-button{cursor:pointer;
+  color:inherit;background:#262631;border:1px solid #52515d;border-radius:6px;padding:6px 10px;font:inherit}
+#browser-panel summary{list-style:none;background:rgba(30,30,39,.86)}
+#browser-panel summary::-webkit-details-marker{display:none}
+#browser-panel summary:focus-visible,#browser-panel :focus-visible{outline:2px solid var(--accent)}
+#browser-panel .browser-controls{position:absolute;right:0;bottom:calc(100% + 8px);box-sizing:border-box;
+  width:min(360px,calc(100vw - 32px));max-height:72vh;overflow:auto;display:grid;gap:12px;
+  padding:15px;background:rgba(23,23,30,.94);border:1px solid #52515d;border-radius:10px;box-shadow:0 12px 40px #0007}
+#browser-panel[open] .browser-controls{animation:browser-controls-in .18s ease-out}
+#browser-panel:not([open]) .browser-controls{display:none}
+@keyframes browser-controls-in{from{transform:translateX(12px);opacity:0}to{transform:none;opacity:1}}
+#browser-panel label{display:grid;gap:5px}
+#browser-panel input,#browser-panel audio{width:100%;font:inherit}
+#browser-panel output{font-size:12px;overflow-wrap:anywhere}
+#browser-panel #sync,#browser-panel #status{position:static;transform:none;opacity:1;pointer-events:auto}
+#browser-panel #sync{flex-wrap:wrap}
+#browser-panel #status{font:12px/1.3 "Segoe UI",sans-serif;letter-spacing:normal;text-transform:none;color:#b8b7c1;margin-top:8px}
+@media(prefers-reduced-motion:reduce){#browser-panel[open] .browser-controls{animation:none}}
 .spicy-overlap .box{overflow:hidden}
 .spicy-adlib{pointer-events:none}
 .spicy-adlib-word{display:inline-block;opacity:0}
@@ -42,12 +65,24 @@ replace('</style>', `#lyricCredit{position:absolute;z-index:15;bottom:2vh;left:5
 }
 @media(prefers-reduced-motion:reduce){.spicy-adlib-word.on{animation:none}}
 </style>`);
-replace('<div id="dbg"></div>', '<div id="lyricCredit" hidden></div><div id="dbg"></div>');
+replace('<div id="dbg"></div>', `<div id="lyricCredit" hidden></div>
+<details id="browser-panel" hidden>
+  <summary>Настройки</summary>
+  <div class="browser-controls">
+    <label>Аудиофайл<input id="local-track-input" type="file" accept="audio/*,.mp3,.ogg,.opus,.flac,.wav,.m4a,.aac"></label>
+    <label>Текст TTML<input id="local-ttml-input" type="file" accept=".ttml,.xml,application/ttml+xml,application/xml"></label>
+    <audio id="local-audio" controls preload="metadata" hidden></audio>
+    <button id="system-track" type="button">Вернуться к плееру Windows</button>
+    <output id="local-file-status" aria-live="polite">Источник: Windows</output>
+    <div id="browser-sync"></div>
+  </div>
+</details><div id="dbg"></div>`);
 replaceBlock('function parseLRC(txt){', 'function prepLines(lines){');
 replaceBlock('/* penalise lyric files', 'function scoreCand');
 replaceBlock('/* LRCLIB "lyricsfile"', 'const HID=', fs.readFileSync(path.join(__dirname,'wallpaper-lyrics.js'),'utf8').replace('__BRIDGE_TOKEN__',token)+'\n');
 replace('const HID=', 'const keyHash=key=>hashStr(String(key)).toString(36);\nconst HID=');
 replace('const HID=', fs.readFileSync(path.join(__dirname,'overlapping-lyrics.js'),'utf8')+'\nconst HID=');
+replace('const HID=', fs.readFileSync(path.join(__dirname,'browser-player.js'),'utf8')+'\nconst HID=');
 replaceBlock('async function fetchLyrics(){', '/* ---------- sync diagnostics', fs.readFileSync(path.join(__dirname,'fetch-lyrics.js'),'utf8')+'\n');
 
 replace('L0.t-pv.t<.35)', 'L0.t-pv.t<.35&&!(pv.end>L0.t))');
@@ -93,7 +128,9 @@ replace("S.pendTrack={lines:S.lines,src:S.src,at:now};S.reqId++;S.lines=[];", "S
 html=html.replaceAll('S.lines=P.lines;S.src=P.src;S.idx=-99;status(S.src)', 'S.lines=P.lines;S.src=P.src;renderLyricsCredit(P.credit);S.idx=-99;status(S.src)');
 replace("  const changed=title!==S.title||artist!==S.artist;", "  const changed=title!==S.title||artist!==S.artist||!!(album&&S.album&&album!==S.album);");
 replace("  if(!changed)return;", "  if(!changed)return;\n  S.mediaClock=null;S.basePos=0;S.baseT=performance.now();");
-replace("const rawPos=()=>baseClock()+(S.kCur||0);", "const rawPos=()=>S.mediaClock?clockPosition(S.mediaClock,performance.now()):baseClock();");
+replace("const rawPos=()=>baseClock()+(S.kCur||0);", "const rawPos=()=>browserAudio?browserAudio.currentTime:S.mediaClock?clockPosition(S.mediaClock,performance.now()):baseClock();");
+replace('async function fetchMood(id){', 'async function fetchMood(id){\n  if(browserAudio)return;');
+replace('async function fetchLyrics(){', "async function fetchLyrics(){\n  if(browserAudio){const key=S.artist+'|'+S.title;S.reqId++;resetSync(key);S.hidden=HID.has(key);updHide();applyLocalLyrics();return}");
 replace("(SY.enabled?SY.auto:0)", "(SY.enabled&&!S.mediaClock?SY.auto:0)");
 replace("if(i<S.idx&&S.idx>=0", "if(!S.mediaClock&&i<S.idx&&S.idx>=0");
 replace("  if(S.title)LC.del(S.artist+'|'+S.title);\n", '');
@@ -115,7 +152,7 @@ replaceBlock("    // Spotify reports whole seconds", "\n  });\n  if(window.wallp
     S.mediaClock=readNativeClock(S.mediaClock,pos,now,S.playing,seek);
     if(seek){SY.last=-1;S.snaps=(S.snaps||0)+1}
 `);
-replace("  });\n  if(window.wallpaperRegisterAudioListener)", "  }\n  wallpaperRegisterMediaTimelineListener(e=>{if(e&&Number.isFinite(+e.position))S.nativeMediaAt=performance.now();if(!preciseMediaClock())applyTimeline(e)});\n  startWindowsMediaFallback(applyPlayback,applyTimeline);\n  if(window.wallpaperRegisterAudioListener)");
+replace("  });\n  if(window.wallpaperRegisterAudioListener)", "  }\n  wallpaperRegisterMediaTimelineListener(e=>{if(e&&Number.isFinite(+e.position))S.nativeMediaAt=performance.now();if(!preciseMediaClock())applyTimeline(e)});\n  initBrowserPlayer(applyPlayback);\n  startWindowsMediaFallback(applyPlayback,applyTimeline);\n  if(window.wallpaperRegisterAudioListener)");
 for(const name of ['Status','Properties','Thumbnail','Playback','Timeline']){
   replace('  wallpaperRegisterMedia'+name+'Listener(', '  window.wallpaperRegisterMedia'+name+'Listener?.(');
 }

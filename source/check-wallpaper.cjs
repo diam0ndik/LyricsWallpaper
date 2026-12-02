@@ -154,8 +154,38 @@ function checkTimingAndClock(){
   assert.equal(clockPosition(clock,187300),40.3);
 }
 
+function checkLocalTTML(){
+  assert(html.includes('<details id="browser-panel" hidden>'));
+  const element=(localName,props,...childNodes)=>({
+    localName,nodeType:1,childNodes,children:childNodes.filter(child=>child.nodeType===1),
+    attributes:Object.entries(props).map(([name,value])=>({localName:name,value})),
+    getAttribute:name=>props[name]??null,
+  });
+  const text=nodeValue=>({nodeType:3,nodeValue});
+  const span=(begin,end,word)=>element('span',{begin,end},text(word));
+  const paragraph=element('p',{begin:'00:02.000',end:'00:05.000'},
+    span('00:02.000','00:02.400','Hel'),span('00:02.400','00:02.800','lo'),text(' '),
+    span('00:02.800','00:04.000','world'),element('span',{role:'x-bg',begin:'00:03.000',dur:'2'},
+      span('00:03.000','00:04.800','again')));
+  const next=element('p',{begin:'00:03.500',end:'00:06.000'},text('Next line'));
+  const documentElement=element('tt',{},element('body',{},element('div',{},paragraph,next)));
+  const browser=vm.createContext({DOMParser:class{
+    parseFromString(){return {documentElement,querySelector:()=>null}}
+  }});
+  vm.runInContext(slice(script,'function ttmlTime','function applyLocalLyrics'),browser);
+  const result=browser.parseLocalTTML('<tt xmlns:itunes="http://music.apple.com/lyric-ttml-internal"/>');
+  assert.deepEqual(JSON.parse(JSON.stringify(result)),{
+    lines:[{t:2,end:4,text:'Hello world',cues:[[0,2],[3,2.4],[5,2.8]]},{t:3.5,end:6,text:'Next line',cues:[]}],
+    background:[{t:3,end:5,text:'again',cues:[[0,3]]}],
+  });
+  assert.equal(browser.ttmlTime('250ms',5,false),5.25);
+  assert.equal(browser.ttmlTime('00:00:02.500',5,false),7.5);
+  assert.throws(()=>browser.parseLocalTTML('<!DOCTYPE tt>'),/DTD/);
+}
+
 async function main(){
   checkTimingAndClock();
+  checkLocalTTML();
   const live=process.argv.includes('--live');
   const installed=process.argv.includes('--installed');
   const env={...process.env};
@@ -181,7 +211,9 @@ async function main(){
     assert.match(page.headers.get('content-type'),/^text\/html/);
     assert.equal(page.headers.get('access-control-allow-origin'),null);
     assert.equal(page.headers.get('content-security-policy'),"frame-ancestors 'none'");
-    assert((await page.text()).includes('location.origin===BRIDGE_URL'));
+    const served=await page.text();
+    assert(served.includes('location.origin===BRIDGE_URL'));
+    assert(served.includes('<details id="browser-panel" hidden>'));
     const browser=browserTimings();
     const get=async(title,artist,album='',duration='')=>{
       const response=await fetch(endpoint+new URLSearchParams({title,artist,album,duration}),{headers});
@@ -220,7 +252,7 @@ async function main(){
     assert.equal((await helper('Static')).data.reason,'no_sync');
     assert.equal((await helper('Likely')).data.reason,'no_match');
     assert.equal((await helper('Auth')).data.error,'api_auth');
-    console.log('Original rendering and camera code, imported word timing, backing-note timing, media clock and helper checks passed.');
+    console.log('Original renderer, word and backing-vocal timing, local TTML, media clock and helper checks passed.');
   }finally{child?.kill()}
 }
 main().catch(error=>{console.error(error);process.exitCode=1});

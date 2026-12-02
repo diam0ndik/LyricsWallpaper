@@ -148,6 +148,29 @@ html.idle #bg.drift,html.idle #anim canvas{animation-play-state:paused}
 #lyricCredit{position:absolute;z-index:15;bottom:2vh;left:50%;transform:translateX(-50%);max-width:90vw;
   padding:.25em .6em;border-radius:4px;background:rgba(0,0,0,.68);color:#fff;font:12px "Segoe UI",sans-serif;text-align:center;pointer-events:auto}
 #lyricCredit a{color:inherit;text-decoration:underline}
+.browser-player #lyricCredit{background:rgba(0,0,0,.24);color:rgba(255,255,255,.62);font-size:11px}
+.browser-player #lyricCredit:hover,.browser-player #lyricCredit:focus-within{color:#fff;background:rgba(0,0,0,.62)}
+#browser-panel[hidden]{display:none}
+#browser-panel{position:fixed;z-index:25;right:clamp(12px,3vw,48px);bottom:clamp(12px,4vh,48px);
+  display:flex;flex-direction:column;align-items:flex-end;gap:8px;color:#f4f1ea;font:14px/1.35 "Segoe UI",sans-serif}
+#browser-panel summary,#browser-panel button,#browser-panel ::file-selector-button{cursor:pointer;
+  color:inherit;background:#262631;border:1px solid #52515d;border-radius:6px;padding:6px 10px;font:inherit}
+#browser-panel summary{list-style:none;background:rgba(30,30,39,.86)}
+#browser-panel summary::-webkit-details-marker{display:none}
+#browser-panel summary:focus-visible,#browser-panel :focus-visible{outline:2px solid var(--accent)}
+#browser-panel .browser-controls{position:absolute;right:0;bottom:calc(100% + 8px);box-sizing:border-box;
+  width:min(360px,calc(100vw - 32px));max-height:72vh;overflow:auto;display:grid;gap:12px;
+  padding:15px;background:rgba(23,23,30,.94);border:1px solid #52515d;border-radius:10px;box-shadow:0 12px 40px #0007}
+#browser-panel[open] .browser-controls{animation:browser-controls-in .18s ease-out}
+#browser-panel:not([open]) .browser-controls{display:none}
+@keyframes browser-controls-in{from{transform:translateX(12px);opacity:0}to{transform:none;opacity:1}}
+#browser-panel label{display:grid;gap:5px}
+#browser-panel input,#browser-panel audio{width:100%;font:inherit}
+#browser-panel output{font-size:12px;overflow-wrap:anywhere}
+#browser-panel #sync,#browser-panel #status{position:static;transform:none;opacity:1;pointer-events:auto}
+#browser-panel #sync{flex-wrap:wrap}
+#browser-panel #status{font:12px/1.3 "Segoe UI",sans-serif;letter-spacing:normal;text-transform:none;color:#b8b7c1;margin-top:8px}
+@media(prefers-reduced-motion:reduce){#browser-panel[open] .browser-controls{animation:none}}
 .spicy-overlap .box{overflow:hidden}
 .spicy-adlib{pointer-events:none}
 .spicy-adlib-word{display:inline-block;opacity:0}
@@ -178,7 +201,18 @@ html.idle #bg.drift,html.idle #anim canvas{animation-play-state:paused}
   <div class="elab f-mono">next</div><div id="enext" class="f-black"></div></div></div></div>
 </div>
 
-<div id="lyricCredit" hidden></div><div id="dbg"></div><div id="clk"></div>
+<div id="lyricCredit" hidden></div>
+<details id="browser-panel" hidden>
+  <summary>Настройки</summary>
+  <div class="browser-controls">
+    <label>Аудиофайл<input id="local-track-input" type="file" accept="audio/*,.mp3,.ogg,.opus,.flac,.wav,.m4a,.aac"></label>
+    <label>Текст TTML<input id="local-ttml-input" type="file" accept=".ttml,.xml,application/ttml+xml,application/xml"></label>
+    <audio id="local-audio" controls preload="metadata" hidden></audio>
+    <button id="system-track" type="button">Вернуться к плееру Windows</button>
+    <output id="local-file-status" aria-live="polite">Источник: Windows</output>
+    <div id="browser-sync"></div>
+  </div>
+</details><div id="dbg"></div><div id="clk"></div>
 
 <script>
 const STRIP=window.__STRIP??0;
@@ -209,7 +243,7 @@ const shuffle=a=>{for(let i=a.length-1;i>0;i--){const j=Math.floor(RR()*(i+1));[
 const T=(x,y,r=0,s=1)=>`translate(${x}px,${y}px) translate(-50%,-50%) rotate(${r}deg) scale(${s})`;
 const status=m=>$('status').textContent=m;
 const baseClock=()=>S.basePos+(S.playing&&!S.stall?(performance.now()-S.baseT)/1000:0);
-const rawPos=()=>S.mediaClock?clockPosition(S.mediaClock,performance.now()):baseClock();
+const rawPos=()=>browserAudio?browserAudio.currentTime:S.mediaClock?clockPosition(S.mediaClock,performance.now()):baseClock();
 const pos=()=>rawPos()+S.offset/1000+SY.nudge+(SY.enabled&&!S.mediaClock?SY.auto:0);
 
 /* ---------- measuring ---------- */
@@ -1033,6 +1067,7 @@ const TAGW={ // [intensity, darkness] nudges per tag
   sleep:[.1,.45],relax:[.15,.35],relaxing:[.15,.35],soft:[.2,.35],piano:[.2,.45],slow:[.2,.5],folk:[.3,.4],jazz:[.35,.4],soul:[.4,.4],'r&b':[.4,.4],rnb:[.4,.4],
   sad:[.25,.9],melancholic:[.25,.85],melancholy:[.25,.85],dark:[.55,.9],depressing:[.2,.95],emo:[.6,.8],heartbreak:[.3,.85],gothic:[.5,.9],atmospheric:[.3,.6],love:[.4,.3],romantic:[.3,.3]};
 async function fetchMood(id){
+  if(browserAudio)return;
   const m={intensity:.5,dark:.5,bpm:0,gain:null,tags:[],src:[]};
   const jobs=[];
   // Deezer: tempo + loudness (free, no key)
@@ -1399,11 +1434,11 @@ function startWindowsMediaFallback(applyPlayback,applyTimeline){
   let pending=false,usingFallback=false;
   const needsFallback=()=>S.mediaEnabled!==false&&performance.now()-(S.nativeMediaAt??-8000)>7000;
   async function poll(){
-    if(pending||S.mediaEnabled===false)return;
+    if(pending||browserAudio||S.mediaEnabled===false)return;
     pending=true;
     try{
       const media=await bridgeRequest('/media',1600);
-      if(S.mediaEnabled===false)return;
+      if(browserAudio||S.mediaEnabled===false)return;
       const fallback=needsFallback();
       if(media?.title){
         const [title,artist]=fixMeta(media.title,media.artist);
@@ -1521,6 +1556,147 @@ function updateSpicyOverlaps(p){
   return latest;
 }
 
+let browserAudio=null;
+let browserLyrics=null;
+
+function ttmlTime(value,base,absolute){
+  if(!value)return undefined;
+  const offset=/^(\d+(?:\.\d+)?)(ms|s|m|h)$/.exec(value);
+  if(offset)return base+Number(offset[1])*({ms:.001,s:1,m:60,h:3600})[offset[2]];
+  if(!/^\d+(?::\d+){0,2}(?:\.\d+)?$/.test(value))return undefined;
+  const seconds=value.split(':').reduce((total,part)=>total*60+Number(part),0);
+  return absolute||!value.includes(':')||value.split(':').length===2?seconds:base+seconds;
+}
+
+function parseLocalTTML(xml){
+  if(/<!DOCTYPE/i.test(xml))throw new Error('TTML с DTD не поддерживается.');
+  const doc=new DOMParser().parseFromString(xml,'application/xml');
+  if(doc.querySelector('parsererror')||doc.documentElement?.localName!=='tt')throw new Error('Не удалось прочитать TTML.');
+  const absolute=xml.includes('music.apple.com/lyric-ttml-internal');
+  const lines=[],background=[];
+  const isBacking=node=>Array.from(node.attributes||[]).some(a=>a.localName==='role'&&a.value.split(/\s+/).includes('x-bg'));
+  const bounds=(node,base)=>{
+    const t=ttmlTime(node.getAttribute('begin'),base,absolute);
+    const duration=ttmlTime(node.getAttribute('dur'),0,false);
+    const end=ttmlTime(node.getAttribute('end'),base,absolute)??(duration===undefined?undefined:(t??base)+duration);
+    return {t,end};
+  };
+  function collect(node,base,isBackground){
+    const start=bounds(node,base);
+    const cues=[];
+    let text='',offset=0,lastEnd;
+    function walk(el,parentTime){
+      const current=bounds(el,parentTime);
+      if(el!==node&&isBacking(el)){
+        const voice=collect(el,parentTime,true);
+        if(voice)background.push(voice);
+        return;
+      }
+      if(el!==node&&Number.isFinite(current.t))cues.push([offset,current.t]);
+      if(el!==node&&Number.isFinite(current.end))lastEnd=Math.max(lastEnd??0,current.end);
+      for(const child of el.childNodes){
+        if(child.nodeType===3||child.nodeType===4){
+          text+=child.nodeValue;
+          offset+=child.nodeValue.replace(/\s+/g,'').length;
+        }else if(child.nodeType===1){
+          if(child.localName==='br')text+=' ';
+          else walk(child,current.t??parentTime);
+        }
+      }
+    }
+    walk(node,base);
+    const t=start.t??cues[0]?.[1];
+    if(!Number.isFinite(t)||!text.trim())return null;
+    const end=isBackground?(start.end??lastEnd??t+3):(lastEnd??start.end);
+    return {t,end,text:text.replace(/\s+/g,' ').trim(),cues};
+  }
+  function visit(node,base){
+    if(node.localName==='p'){
+      const voice=collect(node,base,false);
+      if(voice)lines.push(voice);
+      return;
+    }
+    const {t}=bounds(node,base);
+    for(const child of node.children)visit(child,t??base);
+  }
+  visit(doc.documentElement,0);
+  if(!lines.length)throw new Error('В TTML нет строк с таймингами.');
+  return {lines:lines.sort((a,b)=>a.t-b.t),background};
+}
+
+function applyLocalLyrics(){
+  S.lines=browserLyrics&&!S.hidden?prepareSpicyLines(browserLyrics.lines):[];
+  prepareSpicyOverlaps(S.lines);
+  S.spicyAdlibs=S.hidden?[]:browserLyrics?.background||[];
+  S.lyDur=0;S.noneAt=0;S.idx=-99;
+  S.src=S.hidden?'lyrics hidden':browserLyrics?'Локальный TTML':'Выбери TTML с текстом';
+  renderLyricsCredit(null);
+  status(S.src);
+}
+
+function initBrowserPlayer(applyPlayback){
+  if(location.origin!==BRIDGE_URL)return;
+  root.classList.add('browser-player');
+  const panel=$('browser-panel'),audio=$('local-audio'),message=$('local-file-status');
+  panel.hidden=false;
+  $('browser-sync').append($('sync'),$('status'));
+  panel.addEventListener('keydown',e=>{if(e.key==='Escape'){panel.open=false;panel.querySelector('summary').focus()}});
+  let lyricsRequest=0;
+  const syncAudio=()=>{
+    if(browserAudio!==audio)return;
+    if(Number.isFinite(audio.duration))S.dur=audio.duration;
+    applyPlayback(!audio.paused&&!audio.ended);
+  };
+  for(const name of ['play','pause','ended','loadedmetadata','durationchange'])audio.addEventListener(name,syncAudio);
+  audio.addEventListener('seeking',()=>{if(browserAudio===audio)softReset('local seek')});
+  audio.addEventListener('error',()=>{if(browserAudio===audio){applyPlayback(false);message.textContent='Не удалось открыть аудио. Попробуй MP3 или Ogg.'}});
+  $('local-track-input').addEventListener('change',e=>{
+    const file=e.target.files[0];
+    if(!file)return;
+    const old=audio.getAttribute('src');
+    audio.pause();
+    browserAudio=audio;
+    audio.src=URL.createObjectURL(file);
+    if(old)URL.revokeObjectURL(old);
+    audio.load();
+    S.reqId++;S.mediaClock=null;S.pendTrack=null;S.dur=0;
+    S.title='';S.artist='';
+    softReset('local track');
+    audio.hidden=false;
+    message.textContent=file.name;
+    setTrack(file.name.replace(/\.[^.]+$/,''),'','');
+    syncAudio();
+  });
+  $('local-ttml-input').addEventListener('change',async e=>{
+    const file=e.target.files[0];
+    if(!file)return;
+    const request=++lyricsRequest;
+    try{
+      if(file.size>5*1024*1024)throw new Error('TTML должен быть меньше 5 МБ.');
+      const data=parseLocalTTML(await file.text());
+      if(request!==lyricsRequest)return;
+      browserLyrics=data;
+      message.textContent=browserAudio?file.name:file.name+' · выбери аудио';
+      if(browserAudio){softReset('local lyrics');applyLocalLyrics()}
+    }catch(error){if(request===lyricsRequest)message.textContent=error.message}
+  });
+  $('system-track').addEventListener('click',()=>{
+    if(!browserAudio)return;
+    const old=audio.getAttribute('src');
+    audio.pause();
+    browserAudio=null;
+    audio.removeAttribute('src');audio.load();audio.hidden=true;
+    if(old)URL.revokeObjectURL(old);
+    $('local-track-input').value='';
+    S.reqId++;S.title='';S.artist='';S.dur=0;S.mediaClock=null;S.lastTL=null;
+    S.lines=[];S.spicyAdlibs=[];S.noneAt=0;
+    $('t').textContent='';$('a').textContent='';$('ticker').textContent='';
+    renderLyricsCredit(null);softReset('system track');
+    message.textContent='Источник: Windows';
+    if(!S.title)status('waiting for music…');
+  });
+}
+
 const HID={set:null,load(){if(this.set)return;try{this.set=new Set(JSON.parse(localStorage.getItem('kl:hide')||'[]'))}catch(e){this.set=new Set()}},
   has(key){this.load();return this.set.has(keyHash(key))},
   toggle(key){this.load();const h=keyHash(key);this.set.has(h)?this.set.delete(h):this.set.add(h);
@@ -1529,6 +1705,7 @@ function updHide(){const b=document.querySelector('#sync [data-h]');if(b)b.class
 function toggleHide(){if(!S.title)return;const key=S.artist+'|'+S.title,on=HID.toggle(key);
   if(on){S.hidden=true;renderLyricsCredit(null);S.reqId++;S.lines=[];S.idx=-99;S.noneAt=0;softReset('hidden');status('lyrics hidden');updHide()}else{S.hidden=false;updHide();fetchLyrics()}}
 async function fetchLyrics(){
+  if(browserAudio){const key=S.artist+'|'+S.title;S.reqId++;resetSync(key);S.hidden=HID.has(key);updHide();applyLocalLyrics();return}
   const id=++S.reqId,key=S.artist+'|'+S.title;
   S.lines=[];S.spicyAdlibs=[];S.idx=-99;S.src='';S.lyDur=0;S.noneAt=0;S.provLog='';
   renderLyricsCredit(null);resetSync(key);
@@ -2453,9 +2630,10 @@ if(window.wallpaperRegisterMediaPropertiesListener||location.origin===BRIDGE_URL
 
   }
   window.wallpaperRegisterMediaTimelineListener?.(e=>{if(e&&Number.isFinite(+e.position))S.nativeMediaAt=performance.now();if(!preciseMediaClock())applyTimeline(e)});
+  initBrowserPlayer(applyPlayback);
   startWindowsMediaFallback(applyPlayback,applyTimeline);
   if(window.wallpaperRegisterAudioListener)wallpaperRegisterAudioListener(onAudio);
-  if(!S.title)status('waiting for music…');
+  status('waiting for music…');
 }else{
   /* browser preview with placeholder text */
   const Q=new URLSearchParams(location.search);
