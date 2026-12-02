@@ -56,7 +56,7 @@ function browserTimings(context={}){
 function checkTimingAndClock(){
   const visible=[];
   const makeNode=()=>({
-    style:{},isConnected:true,children:[],
+    style:{setProperty(key,value){this[key]=value},removeProperty(key){delete this[key]}},isConnected:true,children:[],
     classList:{add(key){this[key]=true},toggle(key,on){this[key]=on},remove(key){this[key]=false}},
     append(child){this.children.push(child);if(typeof child==='object')child.parent=this},
     replaceChildren(){this.children=[]},
@@ -139,20 +139,33 @@ function checkTimingAndClock(){
   browser.updateSpicyOverlaps(160.8);
   const long=voices[1];
   assert.notEqual(voices[0].rect.y,long.rect.y);
-  browser.updateSpicyOverlaps(161);
-  assert.equal(browser.S.spicyOverlapVoices.size,2);
+  const next=browser.updateSpicyOverlaps(161);
+  assert.equal(browser.S.spicyOverlapVoices.size,3);
   assert.equal(voices.length,3);
+  assert.equal(next,voices[2]);
+  const fading=Number(voices[0].g.style.opacity);
+  assert(fading>0&&fading<1);
+  assert.equal(long.g.style.opacity,undefined);
+  browser.updateSpicyOverlaps(161.2);
+  assert(Number(voices[0].g.style.opacity)<fading);
+  browser.updateSpicyOverlaps(161.3);
+  assert(voices[0].g.removed);
   assert.equal(voices[2].fontPair,long.fontPair);
   const top=browser.compFlow(['Ты','икона','из','икон'],long.fontPair);
   const bottom=browser.compFlow(['Первый','человек,','покоривший','космическое','пространство'],long.fontPair);
   assert.equal(top.length,4);
   assert.equal(bottom.length,5);
   assert([...top,...bottom].every(unit=>unit.font===long.fontPair[0]&&unit.r===0&&!unit.deco));
-  assert.deepEqual(long.draws,[160.8,161]);
+  assert.deepEqual(long.draws,[160.8,161,161.2,161.3]);
   browser.updateSpicyOverlaps(163.8);
   assert.equal(voices.length,4);
-  assert.deepEqual(long.draws,[160.8,161,163.8]);
-  browser.updateSpicyOverlaps(165.744);
+  assert.deepEqual(long.draws,[160.8,161,161.2,161.3,163.8]);
+  browser.updateSpicyOverlaps(165.8);
+  assert(Number(long.g.style.opacity)<1&&!long.g.removed);
+  browser.updateSpicyOverlaps(165.7);
+  assert.equal(long.g.style.opacity,'');
+  assert.equal(long.g.style['--overlap-exit-transform'],undefined);
+  browser.updateSpicyOverlaps(166.09);
   assert.equal(browser.S.spicyOverlapVoices.size,1);
   assert(long.g.removed);
   browser.updateSpicyOverlaps(NaN);
@@ -275,7 +288,7 @@ async function main(){
     assert.equal((await helper('Static')).data.reason,'no_sync');
     assert.equal((await helper('Likely')).data.reason,'no_match');
     assert.equal((await helper('Auth')).data.error,'api_auth');
-    console.log('Original renderer, word, syllable and backing-vocal timing, local TTML, media clock and helper checks passed.');
+    console.log('Original renderer, overlapping line exits, syllable and backing-vocal timing, local TTML, media clock and helper checks passed.');
   }finally{child?.kill()}
 }
 main().catch(error=>{console.error(error);process.exitCode=1});

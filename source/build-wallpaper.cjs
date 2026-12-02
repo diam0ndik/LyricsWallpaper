@@ -58,6 +58,9 @@ replace('</style>', `#lyricCredit{position:absolute;z-index:15;bottom:2vh;left:5
 #browser-panel #status{font:12px/1.3 "Segoe UI",sans-serif;letter-spacing:normal;text-transform:none;color:#b8b7c1;margin-top:8px}
 @media(prefers-reduced-motion:reduce){#browser-panel[open] .browser-controls{animation:none}}
 .spicy-overlap .box{overflow:hidden}
+.spicy-overlap{transform:var(--overlap-exit-transform,none)}
+html.s3 .spicy-overlap{transform:none}
+@media(prefers-reduced-motion:reduce){.spicy-overlap{transform:none}}
 .spicy-adlib{pointer-events:none}
 .spicy-adlib-word{display:inline-block;opacity:0}
 .spicy-adlib-word.on{opacity:1;animation:adlib-word-in .24s cubic-bezier(.15,.82,.22,1) both}

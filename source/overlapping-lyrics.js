@@ -57,12 +57,30 @@ function createOverlapVoice(slot){
   }finally{Object.assign(S,previous)}
 }
 
+const OVERLAP_EXIT_SECONDS=.34;
+
 function updateSpicyOverlaps(p){
   const slots=VIS.main&&!S.hidden&&Number.isFinite(p)?spicyOverlapSlots():null;
   const voices=S.spicyOverlapVoices??=new Map();
   for(const [line,voice] of voices){
     const slot=slots?.get(line);
-    if(slot&&p>=line.t&&p<slot.end&&voice.layout===S.layoutSig&&voice.g.isConnected)continue;
+    if(slot&&p>=line.t&&p<slot.end+OVERLAP_EXIT_SECONDS&&voice.layout===S.layoutSig&&voice.g.isConnected){
+      const style=voice.g.style;
+      if(p>=slot.end){
+        if(!style.opacity){
+          drawSpicyVoice(voice,slot.end,false,false);
+          voice.hot?.classList.remove('hot');
+          voice.hot=null;
+        }
+        const opacity=(1-(p-slot.end)/OVERLAP_EXIT_SECONDS)**2;
+        style.opacity=String(opacity);
+        style.setProperty('--overlap-exit-transform',`translateY(${-12*(1-opacity)}px)`);
+      }else if(style.opacity){
+        style.opacity='';
+        style.removeProperty('--overlap-exit-transform');
+      }
+      continue;
+    }
     voice.g.remove();
     voices.delete(line);
   }
