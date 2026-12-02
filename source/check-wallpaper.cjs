@@ -264,12 +264,17 @@ async function main(){
     const served=await page.text();
     assert(served.includes('location.origin===BRIDGE_URL'));
     assert(served.includes('<details id="browser-panel" hidden>'));
+    assert(served.includes('ADLIB_EXIT_SECONDS=.42')&&served.includes('spicyLineStart(S.lines[k]'));
     const browser=browserTimings();
     const get=async(title,artist,album='',duration='')=>{
       const response=await fetch(endpoint+new URLSearchParams({title,artist,album,duration}),{headers});
       return {code:response.status,data:await response.json()};
     };
     if(live){
+      const requestMedia=(origin,query='')=>fetch(root+'media'+query,{headers:{origin,'X-Kinetic-Lyrics':token}}).then(res=>res.json());
+      const browserMedia=await requestMedia(root.slice(0,-1),'?artwork=1');
+      assert.equal((await requestMedia('null','?artwork=1'))?.thumbnail,undefined);
+      if(browserMedia?.thumbnail)assert.match(browserMedia.thumbnail,/^data:image\/(jpeg|png|gif|webp);base64,/);
       for(const [title,artist,duration] of [
         ['Bad Romance','Lady Gaga','294'],
         ['Буду твоим пёсиком','Пошлая Молли','196.341'],

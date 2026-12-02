@@ -253,12 +253,13 @@ function preciseMediaClock(now=performance.now()){
 
 function startWindowsMediaFallback(applyPlayback,applyTimeline){
   let pending=false,usingFallback=false;
+  const browser=location.origin===BRIDGE_URL;
   const needsFallback=()=>S.mediaEnabled!==false&&performance.now()-(S.nativeMediaAt??-8000)>7000;
   async function poll(){
     if(pending||browserAudio||S.mediaEnabled===false)return;
     pending=true;
     try{
-      const media=await bridgeRequest('/media',1600);
+      const media=await bridgeRequest(browser?'/media?artwork=1':'/media',1600);
       if(browserAudio||S.mediaEnabled===false)return;
       const fallback=needsFallback();
       if(media?.title){
@@ -271,6 +272,7 @@ function startWindowsMediaFallback(applyPlayback,applyTimeline){
           if(changed)S.lastTL=null;
           setTrack(media.title,media.artist,media.albumTitle);
         }
+        if(browser)setTrackArtwork(media.thumbnail||'');
         const now=performance.now();
         const wall=Date.now(),native=S.nativePlayback;
         if(!fallback&&native&&wall-native.at<1400&&media.playing!==native.playing&&media.updatedAt<native.at)return;
@@ -284,6 +286,7 @@ function startWindowsMediaFallback(applyPlayback,applyTimeline){
         if(media.duration>0)S.dur=media.duration;
         S.tlRaw=media.position;
       }else if(fallback&&usingFallback){
+        if(browser)setTrackArtwork('');
         applyPlayback(false);
         usingFallback=false;
       }

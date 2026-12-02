@@ -1,6 +1,22 @@
 let browserAudio=null;
 let browserLyrics=null;
 
+function setTrackArtwork(src){
+  if((S.thumb||'')===src)return;
+  S.thumb=src;
+  if(src){
+    $('art').src=src;
+    softBg(src);accentFromImage(src);setEcho();
+    return;
+  }
+  $('art').removeAttribute('src');
+  $('eart').removeAttribute('src');
+  $('bg').classList.remove('show');
+  $('bg').style.backgroundImage='';
+  S.artBg=null;S.pal=null;S.baseAccent=null;
+  if(S.autoAccent)setAccent(S.manualAccent);
+}
+
 function ttmlTime(value,base,absolute){
   if(!value)return undefined;
   const offset=/^(\d+(?:\.\d+)?)(ms|s|m|h)$/.exec(value);
@@ -98,6 +114,7 @@ function initBrowserPlayer(applyPlayback){
     const old=audio.getAttribute('src');
     audio.pause();
     browserAudio=audio;
+    setTrackArtwork('');
     audio.src=URL.createObjectURL(file);
     if(old)URL.revokeObjectURL(old);
     audio.load();

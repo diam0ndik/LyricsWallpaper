@@ -234,7 +234,11 @@ const server = http.createServer(async (req, res) => {
     return;
   }
   if (url.pathname === '/media') {
-    send(res, 200, Date.now() - mediaReadAt < 5000 ? media : null);
+    const snapshot = Date.now() - mediaReadAt < 5000 ? media : null;
+    if (snapshot?.thumbnail && (origin === 'null' || url.searchParams.get('artwork') !== '1')) {
+      const { thumbnail, ...playback } = snapshot;
+      send(res, 200, playback);
+    } else send(res, 200, snapshot);
     return;
   }
   const params = new URLSearchParams({ limit: '5' });

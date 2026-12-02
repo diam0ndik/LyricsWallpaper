@@ -173,6 +173,7 @@ replace("  const changed=title!==S.title||artist!==S.artist;", "  const changed=
 replace("  if(!changed)return;", "  if(!changed)return;\n  S.mediaClock=null;S.basePos=0;S.baseT=performance.now();");
 replace("const rawPos=()=>baseClock()+(S.kCur||0);", "const rawPos=()=>browserAudio?browserAudio.currentTime:S.mediaClock?clockPosition(S.mediaClock,performance.now()):baseClock();");
 replace('async function fetchMood(id){', 'async function fetchMood(id){\n  if(browserAudio)return;');
+html=html.replaceAll('const img=new Image();img.onload=()=>{', 'const img=new Image();img.onload=()=>{\n    if(location.origin===BRIDGE_URL&&src!==S.thumb)return;');
 replace('async function fetchLyrics(){', "async function fetchLyrics(){\n  if(browserAudio){const key=S.artist+'|'+S.title;S.reqId++;resetSync(key);S.hidden=HID.has(key);updHide();applyLocalLyrics();return}");
 replace("(SY.enabled?SY.auto:0)", "(SY.enabled&&!S.mediaClock?SY.auto:0)");
 replace("if(i<S.idx&&S.idx>=0", "if(!S.mediaClock&&i<S.idx&&S.idx>=0");
