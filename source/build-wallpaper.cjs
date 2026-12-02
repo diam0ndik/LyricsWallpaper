@@ -27,9 +27,7 @@ function replaceBlock(start, end, to = '') {
 }
 
 replace('<title>Kinetic Lyrics</title>', '<title>Kinetic Lyrics — Line Sync</title>');
-replace('</style>', `html.hide-sync-controls #sync{display:none}
-#browser-panel .sync-setting{display:flex;align-items:center;gap:8px}
-#browser-panel .sync-setting input{width:auto;margin:0;accent-color:var(--primary,var(--accent))}
+replace('</style>', `html.hide-sync-controls #hud #sync,html.hide-lyrics-status #hud #status{display:none}
 #lyricCredit{position:absolute;z-index:15;bottom:2vh;left:50%;transform:translateX(-50%);max-width:90vw;
   padding:.25em .6em;border-radius:4px;background:rgba(0,0,0,.68);color:#fff;font:12px "Segoe UI",sans-serif;text-align:center;pointer-events:auto}
 #lyricCredit a{color:inherit;text-decoration:underline}
@@ -48,7 +46,7 @@ replace('</style>', `html.hide-sync-controls #sync{display:none}
 #browser-panel summary::-webkit-details-marker{display:none}
 #browser-panel summary:focus-visible,#browser-panel :focus-visible{outline:2px solid var(--accent)}
 #browser-panel .browser-controls{position:absolute;right:0;bottom:calc(100% + 8px);box-sizing:border-box;
-  width:min(360px,calc(100vw - 32px));max-height:72vh;overflow:auto;display:grid;gap:12px;
+  width:min(420px,calc(100vw - 32px));max-height:72vh;overflow:auto;display:grid;gap:12px;
   padding:15px;background:rgba(23,23,30,.94);border:1px solid #52515d;border-radius:10px;box-shadow:0 12px 40px #0007}
 #browser-panel[open] .browser-controls{animation:browser-controls-in .18s ease-out}
 #browser-panel:not([open]) .browser-controls{display:none}
@@ -58,6 +56,7 @@ replace('</style>', `html.hide-sync-controls #sync{display:none}
 #browser-panel output{font-size:12px;overflow-wrap:anywhere}
 #browser-panel #sync,#browser-panel #status{position:static;transform:none;opacity:1;pointer-events:auto}
 #browser-panel #sync{flex-wrap:wrap}
+@media(max-width:450px){#browser-panel #sync{gap:4px}#browser-panel #sync button{padding-inline:6px}}
 #browser-panel #status{font:12px/1.3 "Segoe UI",sans-serif;letter-spacing:normal;text-transform:none;color:#b8b7c1;margin-top:8px}
 @media(prefers-reduced-motion:reduce){#browser-panel[open] .browser-controls{animation:none}}
 .spicy-overlap .box{overflow:hidden}
@@ -87,7 +86,6 @@ replace('<div id="dbg"></div>', `<div id="lyricCredit" hidden></div>
 <details id="browser-panel" hidden>
   <summary aria-label="Настройки" title="Настройки"><span aria-hidden="true">&#9881;&#65038;</span></summary>
   <div class="browser-controls">
-    <label class="sync-setting"><input id="show-sync-controls" type="checkbox" checked>Показывать кнопки синхронизации</label>
     <label>Аудиофайл<input id="local-track-input" type="file" accept="audio/*,.mp3,.ogg,.opus,.flac,.wav,.m4a,.aac"></label>
     <label>Текст TTML<input id="local-ttml-input" type="file" accept=".ttml,.xml,application/ttml+xml,application/xml"></label>
     <audio id="local-audio" controls preload="metadata" hidden></audio>
@@ -183,7 +181,7 @@ replace("(SY.enabled?SY.auto:0)", "(SY.enabled&&!S.mediaClock?SY.auto:0)");
 replace("if(i<S.idx&&S.idx>=0", "if(!S.mediaClock&&i<S.idx&&S.idx>=0");
 replace("  if(S.title)LC.del(S.artist+'|'+S.title);\n", '');
 replaceBlock('  try{if(p.provider&&', '  try{if(p.showinfo)');
-replace("window.wallpaperPropertyListener={applyUserProperties(p){\n", "window.wallpaperPropertyListener={applyUserProperties(p){\n  if(p.showsynccontrols)root.classList.toggle('hide-sync-controls',!p.showsynccontrols.value);\n");
+replace("window.wallpaperPropertyListener={applyUserProperties(p){\n", "window.wallpaperPropertyListener={applyUserProperties(p){\n  if(p.showsynccontrols)root.classList.toggle('hide-sync-controls',!p.showsynccontrols.value);\n  if(p.showlyricsstatus)root.classList.toggle('hide-lyrics-status',!p.showlyricsstatus.value);\n");
 replace('try{if(p.camera)S.camMode=p.camera.value;}catch(e){}', "try{if(p.camera)S.camMode=p.camera.value==='drift'?'auto':p.camera.value;}catch(e){}");
 replace("  if(idle){", "  const credit=$('lyricCredit');\n  credit.hidden=idle||!S.lyricCredit;\n  if(idle){");
 replace("wallpaperRegisterMediaStatusListener(e=>{if(!e.enabled)", "wallpaperRegisterMediaStatusListener(e=>{S.mediaEnabled=e.enabled;if(!e.enabled)");
@@ -233,6 +231,7 @@ delete project.workshopid;
 delete project.workshopurl;
 delete project.general.properties.provider;
 project.general.properties.showsynccontrols = {"index":41,"order":129,"text":"Показывать кнопки синхронизации","type":"bool","value":true};
+project.general.properties.showlyricsstatus = {"index":43,"order":130,"text":"Показывать статус API текстов","type":"bool","value":true};
 project.title='Kinetic Lyrics — Line Sync';
 project.description='Kinetic Lyrics by Il-Kikkinu with its original visuals and word timing from the Spicy Lyrics API (Workshop item 3837239839).';
 project.visibility='private';

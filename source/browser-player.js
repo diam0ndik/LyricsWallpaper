@@ -98,14 +98,6 @@ function initBrowserPlayer(applyPlayback){
   const panel=$('browser-panel'),audio=$('local-audio'),message=$('local-file-status');
   panel.hidden=false;
   $('browser-sync').append($('sync'),$('status'));
-  const syncSetting=$('show-sync-controls');
-  try{syncSetting.checked=localStorage.getItem('kinetic.showSyncControls')!=='false'}catch(e){}
-  const updateSyncControls=()=>root.classList.toggle('hide-sync-controls',!syncSetting.checked);
-  updateSyncControls();
-  syncSetting.addEventListener('change',()=>{
-    updateSyncControls();
-    try{localStorage.setItem('kinetic.showSyncControls',String(syncSetting.checked))}catch(e){}
-  });
   panel.addEventListener('keydown',e=>{if(e.key==='Escape'){panel.open=false;panel.querySelector('summary').focus()}});
   let lyricsRequest=0;
   const syncAudio=()=>{

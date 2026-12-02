@@ -703,6 +703,13 @@
         "text": "Показывать кнопки синхронизации",
         "type": "bool",
         "value": true
+      },
+      "showlyricsstatus": {
+        "index": 43,
+        "order": 130,
+        "text": "Показывать статус API текстов",
+        "type": "bool",
+        "value": true
       }
     },
     "supportsaudioprocessing": true

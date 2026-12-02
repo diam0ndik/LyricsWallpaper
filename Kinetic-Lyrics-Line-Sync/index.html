@@ -145,9 +145,7 @@ html.idle #bg.drift,html.idle #anim canvas{animation-play-state:paused}
 #stage [dir=rtl],#stage [dir=rtl] *{letter-spacing:0!important}html.paused #stage{opacity:.32}
 #nv{min-width:52px;text-align:center}
 #status{position:absolute;right:calc(var(--rw)*.032);bottom:calc(var(--hud-bottom));transform:scale(var(--us,1));transform-origin:100% 100%;font:12px Consolas,monospace;letter-spacing:.2em;text-transform:uppercase;opacity:.45}
-html.hide-sync-controls #sync{display:none}
-#browser-panel .sync-setting{display:flex;align-items:center;gap:8px}
-#browser-panel .sync-setting input{width:auto;margin:0;accent-color:var(--primary,var(--accent))}
+html.hide-sync-controls #hud #sync,html.hide-lyrics-status #hud #status{display:none}
 #lyricCredit{position:absolute;z-index:15;bottom:2vh;left:50%;transform:translateX(-50%);max-width:90vw;
   padding:.25em .6em;border-radius:4px;background:rgba(0,0,0,.68);color:#fff;font:12px "Segoe UI",sans-serif;text-align:center;pointer-events:auto}
 #lyricCredit a{color:inherit;text-decoration:underline}
@@ -166,7 +164,7 @@ html.hide-sync-controls #sync{display:none}
 #browser-panel summary::-webkit-details-marker{display:none}
 #browser-panel summary:focus-visible,#browser-panel :focus-visible{outline:2px solid var(--accent)}
 #browser-panel .browser-controls{position:absolute;right:0;bottom:calc(100% + 8px);box-sizing:border-box;
-  width:min(360px,calc(100vw - 32px));max-height:72vh;overflow:auto;display:grid;gap:12px;
+  width:min(420px,calc(100vw - 32px));max-height:72vh;overflow:auto;display:grid;gap:12px;
   padding:15px;background:rgba(23,23,30,.94);border:1px solid #52515d;border-radius:10px;box-shadow:0 12px 40px #0007}
 #browser-panel[open] .browser-controls{animation:browser-controls-in .18s ease-out}
 #browser-panel:not([open]) .browser-controls{display:none}
@@ -176,6 +174,7 @@ html.hide-sync-controls #sync{display:none}
 #browser-panel output{font-size:12px;overflow-wrap:anywhere}
 #browser-panel #sync,#browser-panel #status{position:static;transform:none;opacity:1;pointer-events:auto}
 #browser-panel #sync{flex-wrap:wrap}
+@media(max-width:450px){#browser-panel #sync{gap:4px}#browser-panel #sync button{padding-inline:6px}}
 #browser-panel #status{font:12px/1.3 "Segoe UI",sans-serif;letter-spacing:normal;text-transform:none;color:#b8b7c1;margin-top:8px}
 @media(prefers-reduced-motion:reduce){#browser-panel[open] .browser-controls{animation:none}}
 .spicy-overlap .box{overflow:hidden}
@@ -226,7 +225,6 @@ html.wallpaper-host #hud{--hud-minimum:64px}
 <details id="browser-panel" hidden>
   <summary aria-label="Настройки" title="Настройки"><span aria-hidden="true">&#9881;&#65038;</span></summary>
   <div class="browser-controls">
-    <label class="sync-setting"><input id="show-sync-controls" type="checkbox" checked>Показывать кнопки синхронизации</label>
     <label>Аудиофайл<input id="local-track-input" type="file" accept="audio/*,.mp3,.ogg,.opus,.flac,.wav,.m4a,.aac"></label>
     <label>Текст TTML<input id="local-ttml-input" type="file" accept=".ttml,.xml,application/ttml+xml,application/xml"></label>
     <audio id="local-audio" controls preload="metadata" hidden></audio>
@@ -1784,14 +1782,6 @@ function initBrowserPlayer(applyPlayback){
   const panel=$('browser-panel'),audio=$('local-audio'),message=$('local-file-status');
   panel.hidden=false;
   $('browser-sync').append($('sync'),$('status'));
-  const syncSetting=$('show-sync-controls');
-  try{syncSetting.checked=localStorage.getItem('kinetic.showSyncControls')!=='false'}catch(e){}
-  const updateSyncControls=()=>root.classList.toggle('hide-sync-controls',!syncSetting.checked);
-  updateSyncControls();
-  syncSetting.addEventListener('change',()=>{
-    updateSyncControls();
-    try{localStorage.setItem('kinetic.showSyncControls',String(syncSetting.checked))}catch(e){}
-  });
   panel.addEventListener('keydown',e=>{if(e.key==='Escape'){panel.open=false;panel.querySelector('summary').focus()}});
   let lyricsRequest=0;
   const syncAudio=()=>{
@@ -2711,6 +2701,7 @@ function setTrack(title,artist,album){
 /* ---------- Wallpaper Engine hooks ---------- */
 window.wallpaperPropertyListener={applyUserProperties(p){
   if(p.showsynccontrols)root.classList.toggle('hide-sync-controls',!p.showsynccontrols.value);
+  if(p.showlyricsstatus)root.classList.toggle('hide-lyrics-status',!p.showlyricsstatus.value);
   if(!p||typeof p!=='object')return;
   p={...p};for(const k in p)if(!p[k]||typeof p[k]!=='object'||p[k].value==null)delete p[k];   // empty values are ignored, not applied
   try{if(p.offset)S.offset=+p.offset.value||0;}catch(e){}
