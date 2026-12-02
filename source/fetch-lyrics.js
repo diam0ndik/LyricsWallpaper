@@ -30,7 +30,8 @@ async function fetchLyrics(){
     S.lines=prepareSpicyLines(data.lines);
     prepareSpicyOverlaps(S.lines);
     S.spicyAdlibs=data.background||[];
-    const precision=S.lines.some(line=>line.wt?.length)?'word sync':'line sync';
+    const precision=S.lines.some(line=>line.sy?.some(Boolean))||S.spicyAdlibs.some(note=>spicyWordTiming(note).sy)
+      ?'syllable sync':S.lines.some(line=>line.wt?.length)?'word sync':'line sync';
     S.src=(CREDIT_LABELS[data.credit.source]||'unknown source')+' · '+precision;
     S.lyDur=data.duration||0;
     S.idx=-99;

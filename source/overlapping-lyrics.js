@@ -49,7 +49,7 @@ function createOverlapVoice(slot){
     lineCtx:{k:slot.i,chorus:!!line.chorus,rep:line.rep||0,text:line.text,adlibOnly:!!line.adlibOnly},
   });
   try{
-    const voice=build(words,times,line.t,slot.end-line.t,null,rect,slot.fontPair);
+    const voice=build(words,times,line.t,slot.end-line.t,null,rect,slot.fontPair,line.sy);
     voice.noCanvas=true;
     voice.layout=S.layoutSig;
     if(line.adlib)addAdlib(voice,line.adlib,line.t);

@@ -61,13 +61,21 @@ replace('</style>', `#lyricCredit{position:absolute;z-index:15;bottom:2vh;left:5
 .spicy-adlib{pointer-events:none}
 .spicy-adlib-word{display:inline-block;opacity:0}
 .spicy-adlib-word.on{opacity:1;animation:adlib-word-in .24s cubic-bezier(.15,.82,.22,1) both}
-.spicy-adlib-word.hot{color:var(--accent);text-shadow:0 0 .24em currentColor}
+.spicy-adlib-word.hot,.spicy-adlib .syllable.hot{color:var(--accent);text-shadow:0 0 .24em currentColor}
+.syllable{display:inline-block;opacity:0;text-shadow:none}
+.syllable.on{opacity:1;animation:syllable-in .12s ease-out both}
+.syllable.hot{text-shadow:0 0 var(--glow,.12em) color-mix(in srgb,var(--accent) 70%,transparent)}
+#ribbon .syllable{opacity:1}
+#ribbon .rl.cur .syllable:not(.on){opacity:.25}
+#ribbon .rl.cur .syllable.hot{color:var(--accent)}
+@keyframes syllable-in{from{opacity:0;transform:translateY(.075em)}to{opacity:1;transform:none}}
+html.s3 .syllable.on{animation:none}
 @keyframes adlib-word-in{
   0%{opacity:.15;transform:translateY(.32em) rotate(-5deg) scale(.8)}
   70%{opacity:1;transform:translateY(-.04em) scale(1.05)}
   100%{opacity:1;transform:none}
 }
-@media(prefers-reduced-motion:reduce){.spicy-adlib-word.on{animation:none}}
+@media(prefers-reduced-motion:reduce){.spicy-adlib-word.on,.syllable.on{animation:none}}
 </style>`);
 replace('<div id="dbg"></div>', `<div id="lyricCredit" hidden></div>
 <details id="browser-panel" hidden>
@@ -90,17 +98,29 @@ replace('const HID=', fs.readFileSync(path.join(__dirname,'browser-player.js'),'
 replaceBlock('async function fetchLyrics(){', '/* ---------- sync diagnostics', fs.readFileSync(path.join(__dirname,'fetch-lyrics.js'),'utf8')+'\n');
 
 replace('L0.t-pv.t<.35)', 'L0.t-pv.t<.35&&!(pv.end>L0.t))');
+replace('pv.text=pv.text+\' \'+L0.text;', `if(pv.sy||L0.sy)pv.sy=(pv.sy||tokenize(pv.text).map(()=>null)).concat(L0.sy||tokenize(L0.text).map(()=>null));
+      pv.text=pv.text+' '+L0.text;`);
+replace("if(rest){L.text=rest;L.adlib=ad.join(' · ');if(L.wt)L.wt=null}else{L.text=ad.join(' ');L.adlibOnly=true}",
+  "if(rest){Object.assign(L,mainSpicyTiming(L,rest));L.text=rest;L.adlib=ad.join(' · ')}else{L.text=ad.join(' ');L.sy=null;L.adlibOnly=true}");
 replace('out.push({...L,text:w.slice(0,h)', 'out.push({...L,end:Math.min(L.end??tMid,tMid),text:w.slice(0,h)');
+replace('L.wt.slice(0,h):null});', 'L.wt.slice(0,h):null,sy:L.sy?.slice(0,h)});');
+replace('L.wt.slice(h):null,adlib:null', 'L.wt.slice(h):null,sy:L.sy?.slice(h),adlib:null');
 replace('function compFlow(words){\n  const bigF=pick([\'f-cond\',\'f-black\',\'f-impact\']),smF=pick([\'f-serif\',\'f-mono\']),maxW=W*.84;',
   'function compFlow(words,fontPair){\n  const [bigF,smF]=fontPair||[pick([\'f-cond\',\'f-black\',\'f-impact\']),pick([\'f-serif\',\'f-mono\'])],maxW=W*.84;');
 replace('function compose(words){const R0=streamOn()&&S.idx>=0?S.scene:(S.region||S.scene);', 'function compose(words,localRect,fontPair){const scrolling=!localRect&&streamOn()&&S.idx>=0;const R0=localRect||(scrolling?S.scene:S.region||S.scene);');
 replace('(streamOn()&&S.idx>=0?compStream(words):declutter(composeOne(words),words))', '(localRect?compFlow(words,fontPair):scrolling?compStream(words):declutter(composeOne(words),words))');
 replace("if(camEff()==='follow'&&camOn()&&words.length>=4", "if(!localRect&&camEff()==='follow'&&camOn()&&words.length>=4");
 replace("if(camEff()==='stream'&&camOn()&&S.lastComp!=='stream')", "if(!localRect&&camEff()==='stream'&&camOn()&&S.lastComp!=='stream')");
-replace('function build(words,times,lineT,lineDur,custom){', 'function build(words,times,lineT,lineDur,custom,localRect,fontPair){');
+replace('function build(words,times,lineT,lineDur,custom){', `function build(words,times,lineT,lineDur,custom,localRect,fontPair,syllables){
+  if(syllables)times=times.map((time,i)=>syllables[i]?.[0].t??time);`);
 replace("const g=document.createElement('div');g.className='grp';", "const g=document.createElement('div');g.className=localRect?'grp spicy-overlap':'grp';");
 replace('units:custom}]:compose(words),U=', 'units:custom}]:compose(words,localRect,fontPair),U=');
 replace('let th=pickTheme();', "let th=localRect?'fade':pickTheme();");
+replace("sp.className='ws';sp.textContent=words[id];el.appendChild(sp);", "sp.className='ws';const word=renderSpicyWord(sp,words[id],times[id],syllables?.[id]);el.appendChild(sp);");
+replace('spans.push({el:sp,t:times[id],w:words[id],i:id,next:times[id+1]??null})', 'spans.push({...word,w:words[id],i:id,next:times[id+1]??null})');
+replace("el.querySelectorAll('.ws')){const txt=sp.textContent", "el.querySelectorAll('.ws:not(.has-syllables)')){const txt=sp.textContent");
+replace('S.cur=build(words,times,t0,i>=0&&S.lines[i+1]?S.lines[i+1].t-t0:0);',
+  'S.cur=build(words,times,t0,i>=0&&S.lines[i+1]?S.lines[i+1].t-t0:0,null,null,null,i>=0?S.lines[i].sy:null);');
 replace('if(S.dive){const d=S.dive;', 'if(!localRect&&S.dive){const d=S.dive;');
 replace('if(!S.low&&lineDur>1.2&&scn', 'if(!localRect&&!S.low&&lineDur>1.2&&scn');
 replace("const follow=camEff()==='follow'&&S.followZ>0;", "const follow=!localRect&&camEff()==='follow'&&S.followZ>0;");
@@ -128,8 +148,17 @@ const drawStart = '  for(const u of c.U){if(u.lead==null)';
 const drawEnd = '\n}\nrequestAnimationFrame(frame);';
 const draw = html.slice(html.indexOf(drawStart),html.indexOf(drawEnd,html.indexOf(drawStart)))
   .replace('if(u.impact&&!c.flashed)', 'if(cameraFx&&u.impact&&!c.flashed)')
-  .replace('if(on&&!s.fired&&!c.noHot)', 'if(cameraFx&&on&&!s.fired&&!c.noHot)');
+  .replace('if(on&&!s.fired&&!c.noHot)', 'if(cameraFx&&on&&!s.fired&&!c.noHot)')
+  .replace('let hot=null;for(const s of c.spans){const on=p>=s.t,vis=p+.12>=s.t;', 'let hot=null,hotAt=-Infinity;for(const s of c.spans){const on=p>=s.t;')
+  .replace("s.el.classList.toggle('on',vis);if(on&&(!hot||s.t>=hot.t))hot=s}", 'const target=tickSpicyWord(s,p,.12);if(target&&s.t>=hotAt){hot=target;hotAt=s.t}}')
+  .replace("c.hot&&c.hot.el.classList.remove('hot');hot&&hot.el.classList.add('hot');", "c.hot?.classList.remove('hot');hot?.classList.add('hot');");
 replaceBlock(drawStart,drawEnd,'  drawSpicyVoice(c,p,kickNow,true);\n}\nfunction drawSpicyVoice(c,p,kickNow,cameraFx){\n'+draw);
+replace("const words=(L.text||'♪').split(/\\s+/).filter(Boolean);", "const words=tokenize(L.text||'♪');");
+replace("if(j)el.appendChild(document.createTextNode(' '));const sp=document.createElement('span');sp.className='ws';sp.textContent=w;el.appendChild(sp);return{el:sp,t:times[j]}",
+  "if(j&&!CJK.test(words[j-1]))el.appendChild(document.createTextNode(' '));const sp=document.createElement('span');sp.className='ws';el.appendChild(sp);return renderSpicyWord(sp,w,times[j],L.sy?.[j])");
+replace("for(const sp of L.spans){const on=p>=sp.t;sp.el.classList.toggle('on',on);if(on)hot=sp}",
+  "for(const sp of L.spans)hot=tickSpicyWord(sp,p)||hot;");
+replace("Rb.hot&&Rb.hot.el.classList.remove('hot');hot&&hot.el.classList.add('hot');", "Rb.hot?.classList.remove('hot');hot?.classList.add('hot');");
 replace("if(on){S.hidden=true;S.reqId++;S.lines=[];", "if(on){S.hidden=true;renderLyricsCredit(null);S.reqId++;S.lines=[];");
 replace("S.pendTrack={lines:S.lines,src:S.src,at:now};S.reqId++;S.lines=[];", "S.pendTrack={lines:S.lines,src:S.src,credit:S.lyricCredit,at:now};renderLyricsCredit(null);S.reqId++;S.lines=[];");
 html=html.replaceAll('S.lines=P.lines;S.src=P.src;S.idx=-99;status(S.src)', 'S.lines=P.lines;S.src=P.src;renderLyricsCredit(P.credit);S.idx=-99;status(S.src)');

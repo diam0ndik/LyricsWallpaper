@@ -2,26 +2,80 @@ const BRIDGE_URL='http://127.0.0.1:38473';
 const BRIDGE_TOKEN='__BRIDGE_TOKEN__';
 const CREDIT_LABELS={spicy_lyrics:'Spicy Lyrics',apple_music:'Apple Music',spotify:'Spotify'};
 
-function spicyWordTimes(line,next){
-  if(!line.cues?.length)return null;
+function spicyWordTiming(line,next){
+  const cues=(line.cues||[]).filter(([offset,time])=>Number.isInteger(offset)&&offset>=0&&Number.isFinite(time));
+  if(!cues.length)return {wt:null,sy:null};
   const words=tokenize(line.text);
   const end=Math.min(line.end??Infinity,next?.t??line.t+5);
   const estimated=wordTimes(words,line.t,end);
-  let offset=0,cue=0;
-  return words.map((word,i)=>{
-    while(cue+1<line.cues.length&&line.cues[cue+1][0]<=offset)cue++;
-    const [start,firstTime]=line.cues[cue];
-    const time=start<=offset&&Number.isFinite(firstTime)?firstTime:estimated[i];
+  const wt=[],sy=[];
+  let offset=0,cue=0,time;
+  for(const [i,word] of words.entries()){
+    while(cue<cues.length&&cues[cue][0]<=offset)time=cues[cue++][1];
+    wt.push(time??estimated[i]);
+    const parts=[{offset:0,t:wt[i]}];
+    while(cue<cues.length&&cues[cue][0]<offset+word.length){
+      const [start,t]=cues[cue++];
+      const last=parts[parts.length-1];
+      if(start>offset+last.offset&&t>last.t)parts.push({offset:start-offset,t});
+      time=t;
+    }
+    sy.push(parts.length>1?parts.map((part,j)=>({t:part.t,text:word.slice(part.offset,parts[j+1]?.offset)})):null);
     offset+=word.length;
-    return time;
+  }
+  return {wt,sy:sy.some(Boolean)?sy:null};
+}
+
+function renderSpicyWord(el,word,t,parts){
+  if(!parts){el.textContent=word;return {el,t};}
+  el.classList.add('has-syllables');
+  const syllables=parts.map(part=>{
+    const span=document.createElement('span');
+    span.className='syllable';span.textContent=part.text;
+    el.append(span);
+    return {el:span,t:part.t};
   });
+  return {el,t:parts[0].t,syllables};
+}
+
+function tickSpicyWord(word,p,lead=0){
+  const on=p>=word.t;
+  word.el.classList.toggle('on',p+(word.syllables?0:lead)>=word.t);
+  if(!word.syllables)return on?word.el:null;
+  let hot=null;
+  for(const part of word.syllables){
+    const visible=p>=part.t;
+    part.el.classList.toggle('on',visible);
+    if(visible)hot=part.el;
+  }
+  return hot;
+}
+
+function mainSpicyTiming(line,text){
+  if(!line.wt&&!line.sy)return {wt:null,sy:null};
+  const offsets=new Map();
+  let offset=0;
+  tokenize(line.text).forEach((word,index)=>{offsets.set(offset,{word,index});offset+=word.length});
+  const selected=[];
+  offset=0;
+  for(const section of line.text.split(/(\([^)]*\))/)){
+    if(section.startsWith('(')&&section.endsWith(')'))offset+=section.replace(/\s/g,'').length;
+    else for(const word of tokenize(section)){
+      const source=offsets.get(offset);
+      if(source?.word!==word)return {wt:null,sy:null};
+      selected.push(source.index);
+      offset+=word.length;
+    }
+  }
+  if(selected.length!==tokenize(text).length)return {wt:null,sy:null};
+  return {wt:line.wt?selected.map(i=>line.wt[i]):null,sy:line.sy?selected.map(i=>line.sy[i]):null};
 }
 
 function prepareSpicyLines(input){
   // Use the original wallpaper's break, chorus and line-splitting rules.
   const lines=input.filter(line=>line.text&&!CREDIT.test(line.text));
   return prepLines(lines.map((line,i)=>({
-    t:line.t,end:line.end,text:line.text,wt:spicyWordTimes(line,lines[i+1]),
+    t:line.t,end:line.end,text:line.text,...spicyWordTiming(line,lines[i+1]),
   }))).sort((a,b)=>a.t-b.t);
 }
 
@@ -51,14 +105,13 @@ function updateSpicyAdlibs(p,line){
     let row=layer.notes.get(note);
     if(!row){
       const el=document.createElement('div'),words=tokenize(note.text);
-      const times=spicyWordTimes(note)??wordTimes(words,note.t,note.end);
+      const {wt,sy}=spicyWordTiming(note),times=wt??wordTimes(words,note.t,note.end);
       const spans=words.map((word,i)=>{
         const span=document.createElement('span');
         span.className='spicy-adlib-word';
-        span.textContent=word;
         if(i&&!CJK.test(words[i-1]))el.append(' ');
         el.append(span);
-        return {el:span,t:times[i]};
+        return renderSpicyWord(span,word,times[i],sy?.[i]);
       });
       layer.el.append(el);
       row={el,spans,hot:null};
@@ -66,13 +119,11 @@ function updateSpicyAdlibs(p,line){
     }
     let hot=null;
     for(const word of row.spans){
-      const on=p>=word.t;
-      word.el.classList.toggle('on',on);
-      if(on&&(!hot||word.t>=hot.t))hot=word;
+      hot=tickSpicyWord(word,p)||hot;
     }
     if(row.hot!==hot){
-      row.hot?.el.classList.remove('hot');
-      hot?.el.classList.add('hot');
+      row.hot?.classList.remove('hot');
+      hot?.classList.add('hot');
       row.hot=hot;
     }
   }

@@ -35,7 +35,7 @@ for(const [start,end] of [
   ['function camEff(','const camK='],
   ['function pathArrange(','function pathWord('],
   ['function canvasKeep(','function camTravelOut('],
-  ['function buildRibbon(','function setEcho('],
+  ['function ribSet(','function ribTick('],
 ]){
   assert.equal(slice(html,start,end),slice(original,start,end),start);
 }
@@ -49,7 +49,7 @@ function browserTimings(context={}){
   vm.runInContext(
     slice(script,'const CJK=','function fallOut(')+
     slice(script,'const CREDIT=','const clean=')+
-    slice(script,'function spicyWordTimes','function renderLyricsCredit'),browser);
+    slice(script,'function spicyWordTiming','function renderLyricsCredit'),browser);
   return browser;
 }
 
@@ -75,6 +75,17 @@ function checkTimingAndClock(){
   assert.equal(lines.length,2);
   assert.deepEqual(Array.from(lines[0].wt),[2.1,3.05]);
   assert.equal(lines[1].wt,null);
+  const [poster]=browser.prepareSpicyLines([{t:50.509,end:53.165,text:"I-I-I-I'm running",cues:[[0,50.509],[2,50.632],[4,50.821],[6,51.029],[9,51.484]]}]);
+  const stutter=[{t:50.509,text:'I-'},{t:50.632,text:'I-'},{t:50.821,text:'I-'},{t:51.029,text:"I'm"}];
+  assert.deepEqual(JSON.parse(JSON.stringify(poster.sy)),[stutter,null]);
+  const rendered=browser.renderSpicyWord(makeNode(),"I-I-I-I'm",50.509,poster.sy[0]);
+  assert.equal(browser.tickSpicyWord(rendered,50.5,.12),null);
+  assert.equal(browser.tickSpicyWord(rendered,50.7,.12),rendered.syllables[1].el);
+  assert.deepEqual(Array.from(rendered.syllables,s=>!!s.el.classList.on),[true,true,false,false]);
+  assert.equal(browser.tickSpicyWord(rendered,51.029),rendered.syllables[3].el);
+  const [aside]=browser.prepareSpicyLines([{t:1,text:"(yeah) I-I know",cues:[[0,1],[6,2],[8,2.2],[9,2.5]]}]);
+  assert.deepEqual(Array.from(aside.wt),[2,2.5]);
+  assert.equal(aside.sy[0][1].t,2.2);
   const words=Array.from({length:16},(_,i)=>'word'+i);
   let at=0;
   const cues=words.map((word,i)=>{
@@ -82,11 +93,13 @@ function checkTimingAndClock(){
     at+=word.length;
     return cue;
   });
-  const split=browser.prepareSpicyLines([{t:10,text:words.join(' '),cues}]);
+  const splitCues=cues.toSpliced(9,0,[cues[8][0]+2,11.65]);
+  const split=browser.prepareSpicyLines([{t:10,text:words.join(' '),cues:splitCues}]);
   assert.equal(split.length,2);
   assert.equal(split[1].t,11.6);
   assert.deepEqual(Array.from(split[0].wt),cues.slice(0,8).map(([,t])=>t));
   assert.deepEqual(Array.from(split[1].wt),cues.slice(8).map(([,t])=>t));
+  assert.equal(split[1].sy[0][1].t,11.65);
   const first={},second={};
   browser.S.spicyAdlibs=[{t:2,end:4,text:'echo again',cues:[[0,2],[4,3.2]]}];
   browser.updateSpicyAdlibs(1.9,first);
@@ -262,7 +275,7 @@ async function main(){
     assert.equal((await helper('Static')).data.reason,'no_sync');
     assert.equal((await helper('Likely')).data.reason,'no_match');
     assert.equal((await helper('Auth')).data.error,'api_auth');
-    console.log('Original renderer, word and backing-vocal timing, local TTML, media clock and helper checks passed.');
+    console.log('Original renderer, word, syllable and backing-vocal timing, local TTML, media clock and helper checks passed.');
   }finally{child?.kill()}
 }
 main().catch(error=>{console.error(error);process.exitCode=1});
