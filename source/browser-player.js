@@ -55,7 +55,12 @@ function parseLocalTTML(xml){
   function visit(node,base){
     if(node.localName==='p'){
       const voice=collect(node,base,false);
-      if(voice)lines.push(voice);
+      if(voice){
+        const align=node.getAttributeNS('http://www.w3.org/ns/ttml#styling','textAlign');
+        const agent=node.getAttributeNS('http://www.w3.org/ns/ttml#metadata','agent');
+        if(align==='right'||(!align&&agent==='v2'))voice.oppositeAligned=true;
+        lines.push(voice);
+      }
       return;
     }
     const {t}=bounds(node,base);

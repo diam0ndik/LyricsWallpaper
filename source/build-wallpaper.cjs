@@ -59,8 +59,13 @@ replace('</style>', `#lyricCredit{position:absolute;z-index:15;bottom:2vh;left:5
 @media(prefers-reduced-motion:reduce){#browser-panel[open] .browser-controls{animation:none}}
 .spicy-overlap .box{overflow:hidden}
 .spicy-overlap{transform:var(--overlap-exit-transform,none)}
+.spicy-overlap .cam{transition:scale .22s ease-out,translate .22s ease-out,opacity .22s ease-out}
+.spicy-overlap.overlap-main .cam{scale:1.04;translate:-2.5% 0}
+.spicy-overlap.overlap-secondary .cam{scale:.78;translate:5% 0;opacity:.86}
 html.s3 .spicy-overlap{transform:none}
+html.s3 .spicy-overlap .cam{transition:none}
 @media(prefers-reduced-motion:reduce){.spicy-overlap{transform:none}}
+@media(prefers-reduced-motion:reduce){.spicy-overlap .cam{transition:none}}
 .spicy-adlib{pointer-events:none}
 .spicy-adlib-word{display:inline-block;opacity:0}
 .spicy-adlib-word.on{opacity:1;animation:adlib-word-in .24s cubic-bezier(.15,.82,.22,1) both}
@@ -100,7 +105,7 @@ replace('const HID=', fs.readFileSync(path.join(__dirname,'overlapping-lyrics.js
 replace('const HID=', fs.readFileSync(path.join(__dirname,'browser-player.js'),'utf8')+'\nconst HID=');
 replaceBlock('async function fetchLyrics(){', '/* ---------- sync diagnostics', fs.readFileSync(path.join(__dirname,'fetch-lyrics.js'),'utf8')+'\n');
 
-replace('L0.t-pv.t<.35)', 'L0.t-pv.t<.35&&!(pv.end>L0.t))');
+replace('L0.t-pv.t<.35)', 'L0.t-pv.t<.35&&!(pv.end>L0.t)&&!!pv.oppositeAligned===!!L0.oppositeAligned)');
 replace('pv.text=pv.text+\' \'+L0.text;', `if(pv.sy||L0.sy)pv.sy=(pv.sy||tokenize(pv.text).map(()=>null)).concat(L0.sy||tokenize(L0.text).map(()=>null));
       pv.text=pv.text+' '+L0.text;`);
 replace("if(rest){L.text=rest;L.adlib=ad.join(' · ');if(L.wt)L.wt=null}else{L.text=ad.join(' ');L.adlibOnly=true}",
