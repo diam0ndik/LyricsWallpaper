@@ -209,6 +209,18 @@ replace("  status('waiting for music…');", "  if(!S.title)status('waiting for 
 replace('title="show lyrics earlier"', 'title="Show this song’s lyrics earlier (saved per song)"');
 replace('title="show lyrics later"', 'title="Show this song’s lyrics later (saved per song)"');
 replace('data-d="0" title="reset"', 'data-d="0" title="Reset this song’s offset"');
+const originalHudBottom='var(--rh)*(.036 + var(--hudlift,0))';
+if(html.split(originalHudBottom).length!==4)throw new Error('Unexpected base HUD positions');
+html=html.replaceAll(originalHudBottom,'var(--hud-bottom)');
+replace('</style>', `/* The Windows taskbar overlays the wallpaper viewport. */
+#hud{--hud-bottom:calc(max(3.6%,var(--hud-minimum,0px)) + var(--rh)*var(--hudlift,0))}
+html.wallpaper-host #hud{--hud-minimum:64px}
+</style>`);
+replace('\nlayout();\n', `
+if(typeof window.wallpaperRegisterMediaPropertiesListener==='function'||typeof window.wallpaperRegisterAudioListener==='function')root.classList.add('wallpaper-host');
+layout();
+`);
+
 fs.writeFileSync(path.join(projectDir,'index.html'),html);
 if(!inProject)fs.copyFileSync(path.join(source,'preview.gif'),path.join(projectDir,'preview.gif'));
 const project=JSON.parse(fs.readFileSync(path.join(source,'project.json'),'utf8'));

@@ -130,13 +130,13 @@ html.idle #bg.drift,html.idle #anim canvas{animation-play-state:paused}
 .outline.acc{-webkit-text-stroke-color:var(--accent)}
 .ghost{color:transparent;-webkit-text-stroke:max(1px,.012em) var(--text)}
 
-#info{position:absolute;left:calc(var(--rw)*.032);bottom:calc(var(--rh)*(.036 + var(--hudlift,0)));transform:scale(var(--us,1));transform-origin:0 100%;display:flex;align-items:center;gap:14px;font-family:"Segoe UI Variable Text","Segoe UI",sans-serif;opacity:.85}
+#info{position:absolute;left:calc(var(--rw)*.032);bottom:calc(var(--hud-bottom));transform:scale(var(--us,1));transform-origin:0 100%;display:flex;align-items:center;gap:14px;font-family:"Segoe UI Variable Text","Segoe UI",sans-serif;opacity:.85}
 #art{width:54px;height:54px;border-radius:6px;object-fit:cover;background:#222;box-shadow:0 6px 24px rgba(0,0,0,.5)}
 #t{font-weight:700;font-size:15px;max-width:calc(var(--rw)*.3);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 #a{font-size:13px;opacity:.65;margin-top:2px}
 #bar{width:180px;height:2px;background:rgba(255,255,255,.15);margin-top:8px;border-radius:2px;overflow:hidden}
 #bar i{display:block;height:100%;width:100%;transform-origin:0 50%;transform:scaleX(0);background:var(--accent);will-change:transform}
-#sync{position:absolute;right:calc(var(--rw)*.032);bottom:calc(var(--rh)*(.036 + var(--hudlift,0)) + 22px*var(--us,1));transform:scale(var(--us,1));transform-origin:100% 100%;display:flex;gap:6px;align-items:center;font:12px Consolas,monospace;opacity:.18;transition:opacity .3s}
+#sync{position:absolute;right:calc(var(--rw)*.032);bottom:calc(var(--hud-bottom) + 22px*var(--us,1));transform:scale(var(--us,1));transform-origin:100% 100%;display:flex;gap:6px;align-items:center;font:12px Consolas,monospace;opacity:.18;transition:opacity .3s}
 #sync:hover{opacity:1}
 #sync button{background:rgba(255,255,255,.08);color:var(--text);border:1px solid rgba(255,255,255,.18);border-radius:4px;padding:4px 8px;font:inherit;cursor:pointer}
 #sync button:hover{border-color:var(--accent);color:var(--accent)}
@@ -144,7 +144,7 @@ html.idle #bg.drift,html.idle #anim canvas{animation-play-state:paused}
 #stage{transition:opacity .6s}
 #stage [dir=rtl],#stage [dir=rtl] *{letter-spacing:0!important}html.paused #stage{opacity:.32}
 #nv{min-width:52px;text-align:center}
-#status{position:absolute;right:calc(var(--rw)*.032);bottom:calc(var(--rh)*(.036 + var(--hudlift,0)));transform:scale(var(--us,1));transform-origin:100% 100%;font:12px Consolas,monospace;letter-spacing:.2em;text-transform:uppercase;opacity:.45}
+#status{position:absolute;right:calc(var(--rw)*.032);bottom:calc(var(--hud-bottom));transform:scale(var(--us,1));transform-origin:100% 100%;font:12px Consolas,monospace;letter-spacing:.2em;text-transform:uppercase;opacity:.45}
 #lyricCredit{position:absolute;z-index:15;bottom:2vh;left:50%;transform:translateX(-50%);max-width:90vw;
   padding:.25em .6em;border-radius:4px;background:rgba(0,0,0,.68);color:#fff;font:12px "Segoe UI",sans-serif;text-align:center;pointer-events:auto}
 #lyricCredit a{color:inherit;text-decoration:underline}
@@ -197,6 +197,9 @@ html.s3 .syllable.on{animation:none}
   100%{opacity:1;transform:none}
 }
 @media(prefers-reduced-motion:reduce){.spicy-adlib-word.on,.syllable.on{animation:none}}
+/* The Windows taskbar overlays the wallpaper viewport. */
+#hud{--hud-bottom:calc(max(3.6%,var(--hud-minimum,0px)) + var(--rh)*var(--hudlift,0))}
+html.wallpaper-host #hud{--hud-minimum:64px}
 </style>
 </head>
 <body>
@@ -2740,6 +2743,7 @@ window.wallpaperPropertyListener={applyUserProperties(p){
   if(re)try{layout()}catch(e){}
 }};
 
+if(typeof window.wallpaperRegisterMediaPropertiesListener==='function'||typeof window.wallpaperRegisterAudioListener==='function')root.classList.add('wallpaper-host');
 layout();
 if(window.wallpaperRegisterMediaPropertiesListener||location.origin===BRIDGE_URL){
   window.wallpaperRegisterMediaStatusListener?.(e=>{S.mediaEnabled=e.enabled;if(!e.enabled)status('enable media integration in WE settings')});
