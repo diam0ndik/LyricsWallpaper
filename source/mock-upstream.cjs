@@ -2,7 +2,7 @@ const assert = require('node:assert/strict');
 const fixtures = {
   Line:{Type:'Line',source:'spotify',Content:[
     {Type:'Vocal',Text:'One whole line',StartTime:0.5,EndTime:1.6},
-    {Type:'Vocal',Text:'Second line',StartTime:1.75,EndTime:3,OppositeAligned:true},
+    {Type:'Vocal',Text:'Second line',StartTime:1.75,EndTime:3},
   ]},
   Syllable:{Type:'Syllable',source:'spicy_lyrics',UploadAttribution:{
     Uploader:{username:'Example contributor',url:'https://spicylyrics.org/uid/123'},
@@ -10,7 +10,7 @@ const fixtures = {
   },Content:[{Type:'Vocal',Lead:{StartTime:2,EndTime:5.5,Syllables:[
     {Text:'Hel',StartTime:2.1,IsPartOfWord:true},{Text:'lo',StartTime:2.31,IsPartOfWord:false},{Text:'world',StartTime:3.05,EndTime:4,IsPartOfWord:false},
   ]},Background:[{StartTime:2.55,EndTime:5.5,Syllables:[{Text:'oh',StartTime:2.55},{Text:'yeah',StartTime:4.81}]}]},
-  {Type:'Vocal',OppositeAligned:true,Lead:{StartTime:3.5,EndTime:4.5,Syllables:[{Text:'Another',StartTime:3.5}]}},
+  {Type:'Vocal',Lead:{StartTime:3.5,EndTime:4.5,Syllables:[{Text:'Another',StartTime:3.5}]}},
   ]},
   Static:{Type:'Static',source:'spotify',Content:[{Text:'No timing'}]},
 };

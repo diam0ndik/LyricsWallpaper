@@ -96,10 +96,7 @@ function toLyrics(body) {
     if (row.Type !== 'Vocal') continue;
     const group = timed ? row.Lead : row;
     const lead = group && makeVocal(group, timed, timed);
-    if (lead) {
-      if (row.OppositeAligned === true) lead.oppositeAligned = true;
-      vocals.push(lead);
-    }
+    if (lead) vocals.push(lead);
     if (!timed) continue;
     for (const group of row.Background || []) {
       const vocal = makeVocal(group, true);

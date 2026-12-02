@@ -75,7 +75,7 @@ function prepareSpicyLines(input){
   // Use the original wallpaper's break, chorus and line-splitting rules.
   const lines=input.filter(line=>line.text&&!CREDIT.test(line.text));
   return prepLines(lines.map((line,i)=>({
-    t:line.t,end:line.end,text:line.text,oppositeAligned:line.oppositeAligned===true,...spicyWordTiming(line,lines[i+1]),
+    t:line.t,end:line.end,text:line.text,...spicyWordTiming(line,lines[i+1]),
   }))).sort((a,b)=>a.t-b.t);
 }
 

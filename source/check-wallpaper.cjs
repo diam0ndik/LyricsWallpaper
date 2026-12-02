@@ -123,7 +123,7 @@ function checkTimingAndClock(){
   const collisions=browser.prepareSpicyLines([
     {t:158.091,end:160.915,text:'One',cues:[[0,158.091]]},
     {t:160.624,end:165.744,text:'Two',cues:[[0,160.624]]},
-    {t:160.968,end:163.721,text:'Three',cues:[[0,160.968]],oppositeAligned:true},
+    {t:160.968,end:163.721,text:'Three',cues:[[0,160.968]]},
     {t:163.739,end:166.604,text:'Four',cues:[[0,163.739]]},
   ]);
   assert.equal(collisions.length,4);
@@ -139,13 +139,10 @@ function checkTimingAndClock(){
   browser.updateSpicyOverlaps(160.8);
   const long=voices[1];
   assert.notEqual(voices[0].rect.y,long.rect.y);
-  assert.equal(long.g.classList['overlap-main'],false);
   const next=browser.updateSpicyOverlaps(161);
   assert.equal(browser.S.spicyOverlapVoices.size,3);
   assert.equal(voices.length,3);
   assert.equal(next,voices[2]);
-  assert.equal(long.g.classList['overlap-main'],true);
-  assert.equal(next.g.classList['overlap-secondary'],true);
   const fading=Number(voices[0].g.style.opacity);
   assert(fading>0&&fading<1);
   assert.equal(long.g.style.opacity,undefined);
@@ -162,8 +159,6 @@ function checkTimingAndClock(){
   assert.deepEqual(long.draws,[160.8,161,161.2,161.3]);
   browser.updateSpicyOverlaps(163.8);
   assert.equal(voices.length,4);
-  assert.equal(long.g.classList['overlap-main'],false);
-  assert.equal(voices[2].g.classList['overlap-secondary'],true);
   assert.deepEqual(long.draws,[160.8,161,161.2,161.3,163.8]);
   browser.updateSpicyOverlaps(165.8);
   assert(Number(long.g.style.opacity)<1&&!long.g.removed);
@@ -201,7 +196,6 @@ function checkLocalTTML(){
     localName,nodeType:1,childNodes,children:childNodes.filter(child=>child.nodeType===1),
     attributes:Object.entries(props).map(([name,value])=>({localName:name,value})),
     getAttribute:name=>props[name]??null,
-    getAttributeNS:(_namespace,name)=>props[name]??null,
   });
   const text=nodeValue=>({nodeType:3,nodeValue});
   const span=(begin,end,word)=>element('span',{begin,end},text(word));
@@ -209,7 +203,7 @@ function checkLocalTTML(){
     span('00:02.000','00:02.400','Hel'),span('00:02.400','00:02.800','lo'),text(' '),
     span('00:02.800','00:04.000','world'),element('span',{role:'x-bg',begin:'00:03.000',dur:'2'},
       span('00:03.000','00:04.800','again')));
-  const next=element('p',{begin:'00:03.500',end:'00:06.000',agent:'v2'},text('Next line'));
+  const next=element('p',{begin:'00:03.500',end:'00:06.000'},text('Next line'));
   const documentElement=element('tt',{},element('body',{},element('div',{},paragraph,next)));
   const browser=vm.createContext({DOMParser:class{
     parseFromString(){return {documentElement,querySelector:()=>null}}
@@ -217,7 +211,7 @@ function checkLocalTTML(){
   vm.runInContext(slice(script,'function ttmlTime','function applyLocalLyrics'),browser);
   const result=browser.parseLocalTTML('<tt xmlns:itunes="http://music.apple.com/lyric-ttml-internal"/>');
   assert.deepEqual(JSON.parse(JSON.stringify(result)),{
-    lines:[{t:2,end:4,text:'Hello world',cues:[[0,2],[3,2.4],[5,2.8]]},{t:3.5,end:6,text:'Next line',cues:[],oppositeAligned:true}],
+    lines:[{t:2,end:4,text:'Hello world',cues:[[0,2],[3,2.4],[5,2.8]]},{t:3.5,end:6,text:'Next line',cues:[]}],
     background:[{t:3,end:5,text:'again',cues:[[0,3]]}],
   });
   assert.equal(browser.ttmlTime('250ms',5,false),5.25);
@@ -288,9 +282,7 @@ async function main(){
     const line=await helper('Line');
     assert.equal(line.code,200);
     assert.equal(browser.prepareSpicyLines(line.data.lines)[0].wt,null);
-    assert(line.data.lines.some(row=>row.oppositeAligned&&row.text==='Second line'));
     const syllable=await helper('Syllable');
-    assert(syllable.data.lines.some(row=>row.oppositeAligned&&row.text==='Another'));
     assert.deepEqual(Array.from(browser.prepareSpicyLines(syllable.data.lines)[0].wt),[2.1,3.05]);
     assert.deepEqual(syllable.data.background,[{t:2.55,text:'oh yeah',end:5.5,cues:[[0,2.55],[2,4.81]]}]);
     assert.equal((await helper('Static')).data.reason,'no_sync');

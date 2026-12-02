@@ -177,13 +177,8 @@ html.idle #bg.drift,html.idle #anim canvas{animation-play-state:paused}
 @media(prefers-reduced-motion:reduce){#browser-panel[open] .browser-controls{animation:none}}
 .spicy-overlap .box{overflow:hidden}
 .spicy-overlap{transform:var(--overlap-exit-transform,none)}
-.spicy-overlap .cam{transition:scale .22s ease-out,translate .22s ease-out,opacity .22s ease-out}
-.spicy-overlap.overlap-main .cam{scale:1.04;translate:-2.5% 0}
-.spicy-overlap.overlap-secondary .cam{scale:.78;translate:5% 0;opacity:.86}
 html.s3 .spicy-overlap{transform:none}
-html.s3 .spicy-overlap .cam{transition:none}
 @media(prefers-reduced-motion:reduce){.spicy-overlap{transform:none}}
-@media(prefers-reduced-motion:reduce){.spicy-overlap .cam{transition:none}}
 .spicy-adlib{pointer-events:none}
 .spicy-adlib-word{display:inline-block;opacity:0}
 .spicy-adlib-word.on{opacity:1;animation:adlib-word-in .24s cubic-bezier(.15,.82,.22,1) both}
@@ -1219,7 +1214,7 @@ const CREDIT=/^(作词|作曲|编曲|制作|监制|混音|母带|和声|吉他|�
 function prepLines(lines){
   const out=[];
   const src=[];for(const L0 of lines){const pv=src[src.length-1];
-    if(pv&&L0.text&&pv.text&&!pv.inst&&L0.t-pv.t<.35&&!(pv.end>L0.t)&&!!pv.oppositeAligned===!!L0.oppositeAligned){if(pv.sy||L0.sy)pv.sy=(pv.sy||tokenize(pv.text).map(()=>null)).concat(L0.sy||tokenize(L0.text).map(()=>null));
+    if(pv&&L0.text&&pv.text&&!pv.inst&&L0.t-pv.t<.35&&!(pv.end>L0.t)){if(pv.sy||L0.sy)pv.sy=(pv.sy||tokenize(pv.text).map(()=>null)).concat(L0.sy||tokenize(L0.text).map(()=>null));
       pv.text=pv.text+' '+L0.text;pv.wt=(pv.wt&&L0.wt)?pv.wt.concat(L0.wt):null;continue}
     src.push({...L0})}
   lines=src;
@@ -1356,7 +1351,7 @@ function prepareSpicyLines(input){
   // Use the original wallpaper's break, chorus and line-splitting rules.
   const lines=input.filter(line=>line.text&&!CREDIT.test(line.text));
   return prepLines(lines.map((line,i)=>({
-    t:line.t,end:line.end,text:line.text,oppositeAligned:line.oppositeAligned===true,...spicyWordTiming(line,lines[i+1]),
+    t:line.t,end:line.end,text:line.text,...spicyWordTiming(line,lines[i+1]),
   }))).sort((a,b)=>a.t-b.t);
 }
 
@@ -1635,8 +1630,7 @@ function updateSpicyOverlaps(p){
     voices.delete(line);
   }
   if(!slots)return null;
-  const active=[];
-  let latest=null,hasMain=false,hasOpposite=false;
+  let latest=null;
   for(const [line,slot] of slots){
     if(p<line.t)break;
     if(p>=slot.end)continue;
@@ -1646,15 +1640,7 @@ function updateSpicyOverlaps(p){
       voices.set(line,voice);
     }
     drawSpicyVoice(voice,p,false,false);
-    active.push({line,voice});
-    if(line.oppositeAligned)hasOpposite=true;
-    else hasMain=true;
     latest=voice;
-  }
-  const duet=hasMain&&hasOpposite;
-  for(const {line,voice} of active){
-    voice.g.classList.toggle('overlap-main',duet&&!line.oppositeAligned);
-    voice.g.classList.toggle('overlap-secondary',duet&&line.oppositeAligned);
   }
   return latest;
 }
@@ -1716,12 +1702,7 @@ function parseLocalTTML(xml){
   function visit(node,base){
     if(node.localName==='p'){
       const voice=collect(node,base,false);
-      if(voice){
-        const align=node.getAttributeNS('http://www.w3.org/ns/ttml#styling','textAlign');
-        const agent=node.getAttributeNS('http://www.w3.org/ns/ttml#metadata','agent');
-        if(align==='right'||(!align&&agent==='v2'))voice.oppositeAligned=true;
-        lines.push(voice);
-      }
+      if(voice)lines.push(voice);
       return;
     }
     const {t}=bounds(node,base);

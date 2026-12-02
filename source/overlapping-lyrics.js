@@ -85,8 +85,7 @@ function updateSpicyOverlaps(p){
     voices.delete(line);
   }
   if(!slots)return null;
-  const active=[];
-  let latest=null,hasMain=false,hasOpposite=false;
+  let latest=null;
   for(const [line,slot] of slots){
     if(p<line.t)break;
     if(p>=slot.end)continue;
@@ -96,15 +95,7 @@ function updateSpicyOverlaps(p){
       voices.set(line,voice);
     }
     drawSpicyVoice(voice,p,false,false);
-    active.push({line,voice});
-    if(line.oppositeAligned)hasOpposite=true;
-    else hasMain=true;
     latest=voice;
-  }
-  const duet=hasMain&&hasOpposite;
-  for(const {line,voice} of active){
-    voice.g.classList.toggle('overlap-main',duet&&!line.oppositeAligned);
-    voice.g.classList.toggle('overlap-secondary',duet&&line.oppositeAligned);
   }
   return latest;
 }
