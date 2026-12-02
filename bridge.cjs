@@ -8,6 +8,7 @@ const { createInterface } = require('node:readline');
 const HOST = '127.0.0.1';
 const PORT = 38473;
 const ADDRESS = HOST + ':' + PORT;
+const BROWSER_URL = 'http://' + ADDRESS;
 const TOKEN = Buffer.from('49d8142e4021fa1d62fcb011bb1637fe913d04ea10e4dfa8');
 const API = 'https://api.spicylyrics.org';
 const key = (process.env.SPICY_LYRICS_SECRET_KEY || '').trim();
@@ -181,20 +182,43 @@ function send(res, status, data) {
 const server = http.createServer(async (req, res) => {
   // Wallpaper Engine loads local web projects as files with an opaque origin.
   const origin = req.headers.origin;
-  if (req.headers.host !== ADDRESS || (origin !== undefined && origin !== 'null')) {
+  if (req.headers.host !== ADDRESS || ![undefined, 'null', BROWSER_URL].includes(origin)) {
     send(res, 403, { error: 'bridge_access' });
     return;
   }
   res.setHeader('Cache-Control', 'no-store');
-  if (origin === 'null') res.setHeader('Access-Control-Allow-Origin', 'null');
   res.setHeader('Vary', 'Origin');
   let url;
   try { url = new URL(req.url, 'http://' + ADDRESS); }
   catch { send(res, 400, { error: 'bad_request' }); return; }
-  if (url.host !== ADDRESS || !['/now-playing', '/media'].includes(url.pathname)) {
+  if (url.host !== ADDRESS) {
+    send(res, 403, { error: 'bridge_access' });
+    return;
+  }
+  if (url.pathname === '/') {
+    const site = req.headers['sec-fetch-site'];
+    const navigation = req.headers['sec-fetch-mode'] === 'navigate' && req.headers['sec-fetch-dest'] === 'document';
+    if (req.method !== 'GET' || origin === 'null' || (![undefined,'none','same-origin'].includes(site) && !navigation)) {
+      send(res, 403, { error: 'bridge_access' });
+      return;
+    }
+    let html;
+    try { html = readFileSync(join(__dirname, 'Kinetic-Lyrics-Line-Sync', 'index.html')); }
+    catch { send(res, 503, { error: 'wallpaper_missing' }); return; }
+    res.writeHead(200, {
+      'Content-Type': 'text/html; charset=utf-8',
+      'Content-Security-Policy': "frame-ancestors 'none'",
+      'Referrer-Policy': 'no-referrer',
+      'X-Content-Type-Options': 'nosniff',
+    });
+    res.end(html);
+    return;
+  }
+  if (!['/now-playing', '/media'].includes(url.pathname)) {
     send(res, 404, { error: 'bad_request' });
     return;
   }
+  if (origin === 'null') res.setHeader('Access-Control-Allow-Origin', 'null');
   if (req.method === 'OPTIONS') {
     res.writeHead(204, {
       'Access-Control-Allow-Methods': 'GET',
@@ -237,6 +261,7 @@ server.on('error', error => {
 });
 server.listen(PORT, HOST, () => {
   console.log('Lyrics helper is ready at ' + ADDRESS + '. Keep this window open.');
+  console.log('Browser view: ' + BROWSER_URL + '/');
   if (process.platform === 'win32') {
     try { startMediaWorker(); } catch { console.warn('Windows media fallback is unavailable.'); }
   }

@@ -102,6 +102,7 @@ replace('try{if(p.camera)S.camMode=p.camera.value;}catch(e){}', "try{if(p.camera
 replace("  if(idle){", "  const credit=$('lyricCredit');\n  credit.hidden=idle||!S.lyricCredit;\n  if(idle){");
 replace("wallpaperRegisterMediaStatusListener(e=>{if(!e.enabled)", "wallpaperRegisterMediaStatusListener(e=>{S.mediaEnabled=e.enabled;if(!e.enabled)");
 replace("wallpaperRegisterMediaPropertiesListener(e=>{try", "wallpaperRegisterMediaPropertiesListener(e=>{if(e?.title)S.nativeMediaAt=performance.now();try");
+replace('if(window.wallpaperRegisterMediaPropertiesListener){', "if(window.wallpaperRegisterMediaPropertiesListener||location.origin===BRIDGE_URL){");
 replace("  wallpaperRegisterMediaPlaybackListener(e=>{try{DG.ev('play',String(e&&e.state))}catch(x){}const pl=e.state===window.wallpaperMediaIntegration.PLAYBACK_PLAYING;", "  function applyPlayback(pl){");
 replace("S.basePos=p;S.baseT=performance.now()});\n  wallpaperRegisterMediaTimelineListener(e=>{", `S.basePos=p;S.baseT=performance.now();setClockPlaying(pl)}
   wallpaperRegisterMediaPlaybackListener(e=>{
@@ -115,6 +116,9 @@ replaceBlock("    // Spotify reports whole seconds", "\n  });\n  if(window.wallp
     if(seek){SY.last=-1;S.snaps=(S.snaps||0)+1}
 `);
 replace("  });\n  if(window.wallpaperRegisterAudioListener)", "  }\n  wallpaperRegisterMediaTimelineListener(e=>{if(e&&Number.isFinite(+e.position))S.nativeMediaAt=performance.now();if(!preciseMediaClock())applyTimeline(e)});\n  startWindowsMediaFallback(applyPlayback,applyTimeline);\n  if(window.wallpaperRegisterAudioListener)");
+for(const name of ['Status','Properties','Thumbnail','Playback','Timeline']){
+  replace('  wallpaperRegisterMedia'+name+'Listener(', '  window.wallpaperRegisterMedia'+name+'Listener?.(');
+}
 replaceBlock('// browser players (YouTube', 'function frame(now){');
 replace('  try{stallCheck(now)}catch(e){}\n', '');
 replaceBlock('  if(S.kLo!=null){', '  // idle -> clock');

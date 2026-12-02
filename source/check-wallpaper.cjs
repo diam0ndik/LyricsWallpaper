@@ -41,6 +41,8 @@ for(const [start,end] of [
 }
 assert(!html.includes('drift-world'));
 assert(!html.includes('support-vocals'));
+assert(html.includes('window.wallpaperRegisterMediaPropertiesListener||location.origin===BRIDGE_URL'));
+assert(html.includes('window.wallpaperRegisterMediaPropertiesListener?.('));
 
 function browserTimings(context={}){
   const browser=vm.createContext(context);
@@ -173,6 +175,13 @@ async function main(){
     }
     const endpoint='http://127.0.0.1:'+port+'/now-playing?';
     const headers={origin:'null','X-Kinetic-Lyrics':token};
+    const root='http://127.0.0.1:'+port+'/';
+    const page=await fetch(root);
+    assert.equal(page.status,200);
+    assert.match(page.headers.get('content-type'),/^text\/html/);
+    assert.equal(page.headers.get('access-control-allow-origin'),null);
+    assert.equal(page.headers.get('content-security-policy'),"frame-ancestors 'none'");
+    assert((await page.text()).includes('location.origin===BRIDGE_URL'));
     const browser=browserTimings();
     const get=async(title,artist,album='',duration='')=>{
       const response=await fetch(endpoint+new URLSearchParams({title,artist,album,duration}),{headers});
@@ -195,6 +204,9 @@ async function main(){
       return;
     }
     const helper=title=>get(title,'Test artist','Test album','123.4');
+    assert.equal((await fetch(root,{headers:{origin:'null'}})).status,403);
+    const media=await fetch(root+'media',{headers:{origin:root.slice(0,-1),'X-Kinetic-Lyrics':token}});
+    assert.equal(media.status,200);
     const preflight=await fetch(endpoint,{method:'OPTIONS',headers:{origin:'null'}});
     assert.equal(preflight.status,204);
     assert.equal(preflight.headers.get('access-control-allow-origin'),'null');

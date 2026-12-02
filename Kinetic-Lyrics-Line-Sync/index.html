@@ -2423,12 +2423,12 @@ window.wallpaperPropertyListener={applyUserProperties(p){
 }};
 
 layout();
-if(window.wallpaperRegisterMediaPropertiesListener){
-  wallpaperRegisterMediaStatusListener(e=>{S.mediaEnabled=e.enabled;if(!e.enabled)status('enable media integration in WE settings')});
-  wallpaperRegisterMediaPropertiesListener(e=>{if(e?.title)S.nativeMediaAt=performance.now();try{DG.ev('TITLE',(e&&e.title||'').slice(0,18))}catch(x){}setTrack(e.title,e.artist,e.albumTitle)});
-  wallpaperRegisterMediaThumbnailListener(e=>{try{DG.ev('cover',e&&e.thumbnail?String(e.thumbnail.length):'none')}catch(x){}if(!e.thumbnail||e.thumbnail===S.thumb)return;S.thumb=e.thumbnail;$('art').src=e.thumbnail;softBg(e.thumbnail);accentFromImage(e.thumbnail);setEcho()});
+if(window.wallpaperRegisterMediaPropertiesListener||location.origin===BRIDGE_URL){
+  window.wallpaperRegisterMediaStatusListener?.(e=>{S.mediaEnabled=e.enabled;if(!e.enabled)status('enable media integration in WE settings')});
+  window.wallpaperRegisterMediaPropertiesListener?.(e=>{if(e?.title)S.nativeMediaAt=performance.now();try{DG.ev('TITLE',(e&&e.title||'').slice(0,18))}catch(x){}setTrack(e.title,e.artist,e.albumTitle)});
+  window.wallpaperRegisterMediaThumbnailListener?.(e=>{try{DG.ev('cover',e&&e.thumbnail?String(e.thumbnail.length):'none')}catch(x){}if(!e.thumbnail||e.thumbnail===S.thumb)return;S.thumb=e.thumbnail;$('art').src=e.thumbnail;softBg(e.thumbnail);accentFromImage(e.thumbnail);setEcho()});
   function applyPlayback(pl){S.pbCount=(S.pbCount||0)+1;S.pbState=pl;if(pl===S.playing)return;const p=baseClock();S.stall=false;S.playing=pl;if(!pl)S.idleSince=performance.now();S.basePos=p;S.baseT=performance.now();setClockPlaying(pl)}
-  wallpaperRegisterMediaPlaybackListener(e=>{
+  window.wallpaperRegisterMediaPlaybackListener?.(e=>{
     const playing=e.state===window.wallpaperMediaIntegration.PLAYBACK_PLAYING;
     S.nativePlayback={playing,at:Date.now()};
     applyPlayback(playing);
@@ -2452,7 +2452,7 @@ if(window.wallpaperRegisterMediaPropertiesListener){
     if(seek){SY.last=-1;S.snaps=(S.snaps||0)+1}
 
   }
-  wallpaperRegisterMediaTimelineListener(e=>{if(e&&Number.isFinite(+e.position))S.nativeMediaAt=performance.now();if(!preciseMediaClock())applyTimeline(e)});
+  window.wallpaperRegisterMediaTimelineListener?.(e=>{if(e&&Number.isFinite(+e.position))S.nativeMediaAt=performance.now();if(!preciseMediaClock())applyTimeline(e)});
   startWindowsMediaFallback(applyPlayback,applyTimeline);
   if(window.wallpaperRegisterAudioListener)wallpaperRegisterAudioListener(onAudio);
   if(!S.title)status('waiting for music…');

@@ -44,3 +44,9 @@ SPICY_LYRICS_SECRET_KEY в окружении процесса запуска. �
 
 Документация — https://developers.spicylyrics.org/docs
 Оригинальные обои — https://steamcommunity.com/sharedfiles/filedetails/?id=3837239839
+
+Браузерный режим
+При запущенном помощнике откройте в Zen http://127.0.0.1:38473/ и запустите
+музыку в плеере, который передаёт название, исполнителя и позицию Windows.
+Wallpaper Engine для браузерного режима не нужен. Эффекты на основе
+звукового спектра и обложка из Wallpaper Engine доступны в версии для обоев.
